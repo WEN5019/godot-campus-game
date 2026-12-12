@@ -1,7 +1,11 @@
-[gd_resource type="Theme" load_steps=2 format=3]
+[gd_resource type="Theme" load_steps=3 format=3]
 
 [ext_resource type="FontFile" path="res://fonts/NotoSansTC-Variable.ttf" id="1_font"]
 
+[sub_resource type="FontVariation" id="FontVariation_bold"]
+base_font = ExtResource("1_font")
+variation_opentype = {"wght": 700.0}
+
 [resource]
-default_font = ExtResource("1_font")
+default_font = SubResource("FontVariation_bold")
 default_font_size = 17

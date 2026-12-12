@@ -2,8 +2,6 @@ extends Control
 
 signal finished(data: Dictionary)
 
-const PLAYER_Y_OFFSET := 145.0
-const MOBILE_PLAYER_Y_OFFSET := 250.0
 const MODE_NAMES := {"story": "故事模式", "endless": "無盡模式", "no_life": "無欠模式"}
 
 var mode := "story"
@@ -19,6 +17,10 @@ var bosses_defeated := 0
 var player_x := 270.0
 var player_y := 815.0
 var player_invulnerable := 0.0
+var spread_buff_time := 0.0
+var shield_buff_time := 0.0
+var buff_notice_time := 0.0
+var buff_notice_text := ""
 var shot_cooldown := 0.0
 var spawn_timer := 0.0
 var spawn_remaining := 0
@@ -30,14 +32,15 @@ var paused := false
 var game_over := false
 var mouse_inside_game := false
 var control_mode := "keyboard"
-var mouse_target_x := 270.0
+var mouse_target := Vector2(270.0, 815.0)
 var player_bullets: Array = []
 var enemy_bullets: Array = []
 var enemies: Array = []
+var powerups: Array = []
 var effects: Array = []
 var touch_points: Dictionary = {}
+var touch_target := Vector2(270.0, 815.0)
 var touch_shoot := false
-var joystick_axis := 0.0
 var burst_press_latched := false
 var burst_time := 0.0
 var burst_fire_timer := 0.0
@@ -55,7 +58,9 @@ func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
 	randomize()
 	player_x = size.x * 0.5
-	player_y = size.y - _player_y_offset()
+	player_y = size.y * 0.84
+	mouse_target = Vector2(player_x, player_y)
+	touch_target = mouse_target
 	_begin_level()
 	queue_redraw()
 
@@ -67,10 +72,6 @@ func _on_mouse_entered() -> void:
 func _on_mouse_exited() -> void:
 	mouse_inside_game = false
 	control_mode = "keyboard"
-
-
-func _player_y_offset() -> float:
-	return MOBILE_PLAYER_Y_OFFSET if _show_touch_controls() else PLAYER_Y_OFFSET
 
 
 func _begin_level() -> void:
@@ -126,7 +127,21 @@ func _spawn_boss() -> void:
 
 
 func _spawn_player_bullet() -> void:
-	player_bullets.append({"x": player_x, "y": player_y - 24.0, "speed": 590.0, "damage": 1, "special": false})
+	var angles := [0.0]
+	if spread_buff_time > 0.0:
+		angles = [-0.34, 0.0, 0.34]
+	for angle_value in angles:
+		var angle := float(angle_value)
+		var direction := Vector2(sin(angle), -cos(angle))
+		player_bullets.append({
+			"x": player_x,
+			"y": player_y - 24.0,
+			"vx": direction.x * 590.0,
+			"vy": direction.y * 590.0,
+			"damage": 1,
+			"special": false,
+			"angle": angle
+		})
 	AudioManager.play_sfx("shoot")
 
 
@@ -135,7 +150,7 @@ func _spawn_burst_volley() -> void:
 	for i in range(7):
 		var x := burst_center_x - spread_width * 0.5 + spread_width * float(i) / 6.0
 		x = clampf(x, 18.0, size.x - 18.0)
-		player_bullets.append({"x": x, "y": player_y - 25.0, "speed": 820.0, "damage": 3, "special": true})
+		player_bullets.append({"x": x, "y": player_y - 25.0, "vx": 0.0, "vy": -820.0, "damage": 3, "special": true, "angle": 0.0})
 
 
 func _activate_burst() -> void:
@@ -169,6 +184,46 @@ func _spawn_enemy_bullet(origin: Vector2, velocity: Vector2) -> void:
 	enemy_bullets.append({"x": origin.x, "y": origin.y, "vx": velocity.x, "vy": velocity.y})
 
 
+func _spawn_powerup(origin: Vector2) -> void:
+	var powerup_type := "fan" if randf() < 0.58 else "shield"
+	powerups.append({
+		"x": origin.x,
+		"y": origin.y,
+		"type": powerup_type,
+		"speed": 74.0 + float(level) * 1.3,
+		"phase": randf_range(0.0, TAU)
+	})
+
+
+func _collect_powerup(powerup: Dictionary) -> void:
+	var powerup_type := str(powerup["type"])
+	if powerup_type == "fan":
+		spread_buff_time = 10.0
+		buff_notice_text = "扇形彈幕已啟動　10 秒"
+		_add_effect(Vector2(player_x, player_y - 38.0), "扇形彈幕　10 秒", Color("ffd34d"))
+	else:
+		shield_buff_time = 3.0
+		buff_notice_text = "無敵防護已啟動　3 秒"
+		_add_effect(Vector2(player_x, player_y - 38.0), "無視攻擊　3 秒", Color("76b5ff"))
+	buff_notice_time = 2.0
+	AudioManager.play_sfx("powerup")
+
+
+func _update_powerups(delta: float) -> void:
+	for i in range(powerups.size() - 1, -1, -1):
+		var powerup: Dictionary = powerups[i]
+		powerup["phase"] = float(powerup["phase"]) + delta * 2.5
+		powerup["y"] = float(powerup["y"]) + float(powerup["speed"]) * delta
+		powerup["x"] = float(powerup["x"]) + sin(float(powerup["phase"])) * 18.0 * delta
+		if Vector2(float(powerup["x"]), float(powerup["y"])).distance_to(Vector2(player_x, player_y)) < 29.0:
+			_collect_powerup(powerup)
+			powerups.remove_at(i)
+		elif float(powerup["y"]) > size.y + 24.0:
+			powerups.remove_at(i)
+		else:
+			powerups[i] = powerup
+
+
 func _add_effect(position: Vector2, label: String, color: Color) -> void:
 	effects.append({"x": position.x, "y": position.y, "label": label, "color": color, "time": 0.8})
 
@@ -180,11 +235,15 @@ func _process(delta: float) -> void:
 		elapsed += delta
 		burst_cooldown_time = maxf(0.0, burst_cooldown_time - delta)
 		burst_ready_prompt_time = maxf(0.0, burst_ready_prompt_time - delta)
+		spread_buff_time = maxf(0.0, spread_buff_time - delta)
+		shield_buff_time = maxf(0.0, shield_buff_time - delta)
+		buff_notice_time = maxf(0.0, buff_notice_time - delta)
 		_update_player(delta)
 		_update_burst(delta)
 		_update_spawning(delta)
 		_update_bullets(delta)
 		_update_enemies(delta)
+		_update_powerups(delta)
 		_update_boss(delta)
 		_update_collisions()
 		_update_effects(delta)
@@ -194,21 +253,32 @@ func _process(delta: float) -> void:
 
 
 func _update_player(delta: float) -> void:
-	player_y = size.y - _player_y_offset()
 	player_invulnerable = maxf(0.0, player_invulnerable - delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
-	var axis := joystick_axis
+	var direction := Vector2.ZERO
 	if control_mode == "keyboard":
 		if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
-			axis -= 1.0
+			direction.x -= 1.0
 		if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
-			axis += 1.0
-	axis = clampf(axis, -1.0, 1.0)
-	if absf(axis) > 0.02:
-		player_x += axis * 330.0 * delta
-	elif control_mode == "mouse" and mouse_inside_game and touch_points.is_empty():
-		player_x = move_toward(player_x, mouse_target_x, 500.0 * delta)
+			direction.x += 1.0
+		if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W):
+			direction.y -= 1.0
+		if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
+			direction.y += 1.0
+		if direction != Vector2.ZERO:
+			var movement := direction.normalized() * 340.0 * delta
+			player_x += movement.x
+			player_y += movement.y
+	elif control_mode == "mouse" and mouse_inside_game:
+		var moved := Vector2(player_x, player_y).move_toward(mouse_target, 620.0 * delta)
+		player_x = moved.x
+		player_y = moved.y
+	elif control_mode == "touch" and not touch_points.is_empty():
+		var touched := Vector2(player_x, player_y).move_toward(touch_target, 760.0 * delta)
+		player_x = touched.x
+		player_y = touched.y
 	player_x = clampf(player_x, 32.0, size.x - 32.0)
+	player_y = clampf(player_y, 132.0, size.y - 34.0)
 
 	var firing := touch_shoot
 	if control_mode == "keyboard":
@@ -260,8 +330,9 @@ func _update_spawning(delta: float) -> void:
 func _update_bullets(delta: float) -> void:
 	for i in range(player_bullets.size() - 1, -1, -1):
 		var bullet: Dictionary = player_bullets[i]
-		bullet["y"] = float(bullet["y"]) - float(bullet["speed"]) * delta
-		if float(bullet["y"]) < 90.0:
+		bullet["x"] = float(bullet["x"]) + float(bullet.get("vx", 0.0)) * delta
+		bullet["y"] = float(bullet["y"]) + float(bullet.get("vy", -590.0)) * delta
+		if float(bullet["y"]) < 108.0 or float(bullet["x"]) < -20.0 or float(bullet["x"]) > size.x + 20.0:
 			player_bullets.remove_at(i)
 		else:
 			player_bullets[i] = bullet
@@ -334,6 +405,8 @@ func _update_collisions() -> void:
 				AudioManager.play_sfx("hit")
 				if int(enemy["hp"]) <= 0:
 					score += 5
+					if randf() < (0.46 if is_elite else 0.19):
+						_spawn_powerup(enemy_pos)
 					if is_elite:
 						b_value += 1
 						_add_effect(enemy_pos, "+5　B +1", Color("8af8ff"))
@@ -373,7 +446,7 @@ func _update_collisions() -> void:
 		if did_hit:
 			player_bullets.remove_at(bi)
 
-	if player_invulnerable > 0.0 or game_over:
+	if player_invulnerable > 0.0 or shield_buff_time > 0.0 or game_over:
 		return
 	for i in range(enemy_bullets.size() - 1, -1, -1):
 		var shot: Dictionary = enemy_bullets[i]
@@ -394,8 +467,7 @@ func _update_collisions() -> void:
 
 func _hit_player() -> void:
 	player_invulnerable = 1.15
-	player_x = size.x * 0.5
-	_add_effect(Vector2(player_x, player_y), "OUCH!", Color("ff7189"))
+	_add_effect(Vector2(player_x, player_y), "OUCH!", Color("ffd34d"))
 	AudioManager.play_sfx("hurt")
 	if mode != "no_life":
 		lives -= 1
@@ -449,18 +521,6 @@ func _burst_button_rect() -> Rect2:
 	return Rect2(size.x - 108.0, size.y - 92.0, 94.0, 72.0)
 
 
-func _joystick_center() -> Vector2:
-	return Vector2(82.0, size.y - 82.0)
-
-
-func _joystick_rect() -> Rect2:
-	return Rect2(_joystick_center() - Vector2(58.0, 58.0), Vector2(116.0, 116.0))
-
-
-func _fire_touch_rect() -> Rect2:
-	return Rect2(size.x - 108.0, size.y - 178.0, 94.0, 72.0)
-
-
 func _show_touch_controls() -> bool:
 	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
@@ -475,7 +535,7 @@ func _handle_pause_click(point: Vector2) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D, KEY_SPACE, KEY_ENTER, KEY_B, KEY_ESCAPE]:
+		if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_A, KEY_D, KEY_W, KEY_S, KEY_SPACE, KEY_ENTER, KEY_B, KEY_ESCAPE]:
 			control_mode = "keyboard"
 		if event.keycode == KEY_ESCAPE:
 			if not game_over:
@@ -487,15 +547,19 @@ func _input(event: InputEvent) -> void:
 		if Rect2(Vector2.ZERO, size).has_point(event.position):
 			mouse_inside_game = true
 			control_mode = "mouse"
-			mouse_target_x = event.position.x
+			mouse_target = event.position
 		else:
 			mouse_inside_game = false
 			control_mode = "keyboard"
 	if paused:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_handle_pause_click(event.position)
-		elif event is InputEventScreenTouch and event.pressed:
-			_handle_pause_click(event.position)
+		elif event is InputEventScreenTouch:
+			if event.pressed:
+				_handle_pause_click(event.position)
+			else:
+				touch_points.erase(event.index)
+				_refresh_touch_state()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if _burst_button_rect().has_point(event.position):
@@ -510,7 +574,7 @@ func _input(event: InputEvent) -> void:
 		if Rect2(Vector2.ZERO, size).has_point(event.position):
 			mouse_inside_game = true
 			control_mode = "mouse"
-			mouse_target_x = event.position.x
+			mouse_target = event.position
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _pause_button_rect().has_point(event.position):
@@ -521,22 +585,27 @@ func _input(event: InputEvent) -> void:
 				_activate_burst()
 				return
 			touch_points[event.index] = event.position
+			touch_target = event.position
+			control_mode = "touch"
+			_refresh_touch_state()
 		else:
 			touch_points.erase(event.index)
 		_refresh_touch_state()
 	elif event is InputEventScreenDrag:
 		touch_points[event.index] = event.position
+		touch_target = event.position
+		control_mode = "touch"
 		_refresh_touch_state()
 
 
 func _refresh_touch_state() -> void:
-	joystick_axis = 0.0
-	touch_shoot = false
-	for point in touch_points.values():
-		if _joystick_rect().has_point(point):
-			joystick_axis = clampf((point.x - _joystick_center().x) / 48.0, -1.0, 1.0)
-		elif _fire_touch_rect().has_point(point):
-			touch_shoot = true
+	touch_shoot = not touch_points.is_empty()
+	if touch_shoot:
+		var active_points: Array = touch_points.values()
+		touch_target = active_points.back()
+		control_mode = "touch"
+	elif control_mode == "touch":
+		control_mode = "keyboard"
 
 
 func _center_text(text: String, y: float, font_size: int, color: Color) -> void:
@@ -552,52 +621,73 @@ func _draw() -> void:
 	for i in range(40):
 		var x := fmod(float(i * 79 + 33), size.x)
 		var y := fmod(float(i * 137 + 17) + elapsed * (20.0 + float(level) * 2.0), size.y)
-		draw_circle(Vector2(x, y), 1.4, Color("355875"))
+		draw_circle(Vector2(x, y), 1.4, Color("3d70a6"))
 	for y in range(145, int(size.y), 110):
-		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.13, 0.4, 0.55, 0.16), 1.0)
+		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.15, 0.38, 0.72, 0.18), 1.0)
 
-	draw_rect(Rect2(12, 12, size.x - 24, 82), Color("0d2338"))
-	draw_rect(Rect2(12, 12, size.x - 24, 82), Color("31516a"), false, 1.0)
+	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("0b1d39"))
+	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("3c67a0"), false, 1.0)
 	var font := get_theme_default_font()
 	var minutes := int(floor(elapsed / 60.0))
 	var seconds := int(elapsed) % 60
 	if font != null:
-		draw_string(font, Vector2(25, 43), "分數 %06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("e7faff"))
-		draw_string(font, Vector2(25, 75), "時間 %02d:%02d" % [minutes, seconds], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("a9c3d3"))
+		draw_string(font, Vector2(25, 43), "分數 %06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("edf5ff"))
+		draw_string(font, Vector2(25, 75), "時間 %02d:%02d" % [minutes, seconds], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b4c9e4"))
 		var life_label := "生命 ∞" if mode == "no_life" else "生命 %d" % lives
-		var b_color := Color("8af8ff") if burst_charges > 0 or b_value > 0 else Color("93bac8")
+		var b_color := Color("ffd34d") if burst_charges > 0 or b_value > 0 else Color("a9bed8")
 		draw_string(font, Vector2(size.x * 0.38, 43), "B %d/3" % b_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, b_color)
-		draw_string(font, Vector2(size.x * 0.55, 43), life_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd584"))
-		draw_string(font, Vector2(size.x * 0.38, 75), "%s　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("a9c3d3"))
+		draw_string(font, Vector2(size.x * 0.55, 43), life_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd34d"))
+		draw_string(font, Vector2(size.x * 0.38, 75), "%s　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("b4c9e4"))
+		var buff_line := "道具：扇形彈幕 10 秒　／　無敵防護 3 秒"
+		if spread_buff_time > 0.0 or shield_buff_time > 0.0:
+			buff_line = "強化中："
+			if spread_buff_time > 0.0:
+				buff_line += "扇形 %.1f 秒　" % spread_buff_time
+			if shield_buff_time > 0.0:
+				buff_line += "無敵 %.1f 秒" % shield_buff_time
+		draw_string(font, Vector2(25, 104), buff_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 160.0, 11, Color("ffd34d") if spread_buff_time > 0.0 or shield_buff_time > 0.0 else Color("87a9d0"))
 	var pause_rect := _pause_button_rect()
-	draw_rect(pause_rect, Color("12334a"))
-	draw_rect(pause_rect, Color("3e7184"), false, 1.0)
+	draw_rect(pause_rect, Color("12315c"))
+	draw_rect(pause_rect, Color("ffd34d"), false, 1.0)
 	if font != null:
-		draw_string(font, Vector2(pause_rect.position.x + 10, pause_rect.position.y + 30), "Ⅱ", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("77e7dc"))
+		draw_string(font, Vector2(pause_rect.position.x + 10, pause_rect.position.y + 30), "Ⅱ", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("ffd34d"))
 	if boss_active:
-		var bar_rect := Rect2(size.x * 0.2, 105, size.x * 0.6, 10)
-		draw_rect(bar_rect, Color("402337"))
+		var bar_rect := Rect2(size.x * 0.2, 122, size.x * 0.6, 10)
+		draw_rect(bar_rect, Color("1a2e53"))
 		var ratio := clampf(float(boss.get("hp", 0)) / maxf(1.0, float(boss.get("max_hp", 1))), 0.0, 1.0)
-		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * ratio, bar_rect.size.y)), Color("ff617c"))
+		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * ratio, bar_rect.size.y)), Color("ffd34d"))
 		if font != null:
-			_center_text("GLITCH  •  %d / %d" % [int(boss.get("hp", 0)), int(boss.get("max_hp", 1))], 137, 13, Color("ffdbe4"))
+			_center_text("GLITCH  •  %d / %d" % [int(boss.get("hp", 0)), int(boss.get("max_hp", 1))], 153, 13, Color("e5eeff"))
 
 	if burst_time > 0.0:
 		var spread_width := size.x / 3.0
-		var lane_rect := Rect2(clampf(burst_center_x - spread_width * 0.5, 0.0, size.x - spread_width), 112.0, spread_width, size.y - 225.0)
-		draw_rect(lane_rect, Color(0.15, 0.88, 1.0, 0.12))
+		var lane_rect := Rect2(clampf(burst_center_x - spread_width * 0.5, 0.0, size.x - spread_width), 130.0, spread_width, size.y - 243.0)
+		draw_rect(lane_rect, Color(0.2, 0.45, 1.0, 0.13))
 		for i in range(7):
 			var beam_x := lane_rect.position.x + spread_width * float(i) / 6.0
-			draw_line(Vector2(beam_x, lane_rect.position.y), Vector2(beam_x, lane_rect.end.y), Color(0.42, 0.97, 1.0, 0.28), 2.0)
+			draw_line(Vector2(beam_x, lane_rect.position.y), Vector2(beam_x, lane_rect.end.y), Color(1.0, 0.82, 0.3, 0.4), 2.0)
 		if font != null:
-			_center_text("B 值爆發　%.1f 秒" % burst_time, 165, 15, Color("9afaff"))
+			_center_text("B 值爆發　%.1f 秒" % burst_time, 180, 15, Color("ffd34d"))
 
 	for bullet in player_bullets:
 		var special_bullet := bool(bullet.get("special", false))
-		var bullet_width := 8.0 if special_bullet else 6.0
-		var bullet_height := 26.0 if special_bullet else 18.0
-		var bullet_color := Color("93faff") if special_bullet else Color("77ffe1")
-		draw_rect(Rect2(float(bullet["x"]) - bullet_width * 0.5, float(bullet["y"]) - bullet_height * 0.5, bullet_width, bullet_height), bullet_color)
+		var bullet_width := 5.0 if special_bullet else 3.0
+		var bullet_length := 28.0 if special_bullet else 17.0
+		var bullet_color := Color("ffe17a") if special_bullet else Color("8fc2ff")
+		var bullet_pos := Vector2(float(bullet["x"]), float(bullet["y"]))
+		var bullet_direction := Vector2(sin(float(bullet.get("angle", 0.0))), -cos(float(bullet.get("angle", 0.0))))
+		draw_line(bullet_pos - bullet_direction * bullet_length * 0.5, bullet_pos + bullet_direction * bullet_length * 0.5, bullet_color, bullet_width)
+
+	for powerup in powerups:
+		var item_pos := Vector2(float(powerup["x"]), float(powerup["y"]))
+		var fan_item := str(powerup["type"]) == "fan"
+		var item_color := Color("ffd34d") if fan_item else Color("72afff")
+		draw_circle(item_pos, 17.0 + sin(float(powerup["phase"])) * 2.0, Color(item_color.r, item_color.g, item_color.b, 0.2))
+		draw_circle(item_pos, 12.0, Color("10294a"))
+		draw_circle(item_pos, 12.0, item_color, false, 2.5)
+		if font != null:
+			var icon := "扇" if fan_item else "盾"
+			draw_string(font, item_pos + Vector2(-8.0, 5.0), icon, HORIZONTAL_ALIGNMENT_LEFT, 18, 12, item_color)
 	for bullet in enemy_bullets:
 		draw_circle(Vector2(float(bullet["x"]), float(bullet["y"])), 5.0, Color("ff7189"))
 	for enemy in enemies:
@@ -622,21 +712,26 @@ func _draw() -> void:
 
 	if boss_active:
 		var boss_pos := Vector2(float(boss["x"]), float(boss["y"]))
-		draw_rect(Rect2(boss_pos.x - 66, boss_pos.y - 38, 132, 76), Color("24132f"))
-		draw_rect(Rect2(boss_pos.x - 66, boss_pos.y - 38, 132, 76), Color("ff547c"), false, 3.0)
-		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("502348"))
-		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("ff577e"))
-		draw_circle(boss_pos + Vector2(-28, 12), 6, Color("7ef5e1"))
-		draw_circle(boss_pos + Vector2(28, 12), 6, Color("7ef5e1"))
+		draw_rect(Rect2(boss_pos.x - 66, boss_pos.y - 38, 132, 76), Color("10264a"))
+		draw_rect(Rect2(boss_pos.x - 66, boss_pos.y - 38, 132, 76), Color("ffd34d"), false, 3.0)
+		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("1b3a68"))
+		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("4b9cff"))
+		draw_circle(boss_pos + Vector2(-28, 12), 6, Color("ffd34d"))
+		draw_circle(boss_pos + Vector2(28, 12), 6, Color("ffd34d"))
 		if font != null:
-			_center_text("GLITCH", boss_pos.y + 34, 14, Color("ffe5f0"))
+			_center_text("GLITCH", boss_pos.y + 34, 14, Color("e5eeff"))
 
-	if player_invulnerable <= 0.0 or int(elapsed * 12.0) % 2 == 0:
+	if shield_buff_time > 0.0:
+		var shield_center := Vector2(player_x, player_y)
+		draw_circle(shield_center, 37.0, Color(0.22, 0.56, 1.0, 0.12))
+		draw_circle(shield_center, 37.0, Color("ffd34d"), false, 2.0)
+		draw_circle(shield_center, 31.0, Color("72afff"), false, 1.0)
+	if (player_invulnerable <= 0.0 and shield_buff_time <= 0.0) or int(elapsed * 12.0) % 2 == 0:
 		var center := Vector2(player_x, player_y)
-		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -25), center + Vector2(-23, 18), center + Vector2(0, 10), center + Vector2(23, 18)]), Color("48dfd1"))
-		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -15), center + Vector2(-7, 4), center + Vector2(7, 4)]), Color("eaffff"))
-		draw_line(center + Vector2(-12, 14), center + Vector2(-18, 25), Color("ffbf67"), 3.0)
-		draw_line(center + Vector2(12, 14), center + Vector2(18, 25), Color("ffbf67"), 3.0)
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -25), center + Vector2(-23, 18), center + Vector2(0, 10), center + Vector2(23, 18)]), Color("4b9cff"))
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -15), center + Vector2(-7, 4), center + Vector2(7, 4)]), Color("e8f2ff"))
+		draw_line(center + Vector2(-12, 14), center + Vector2(-18, 25), Color("ffd34d"), 3.0)
+		draw_line(center + Vector2(12, 14), center + Vector2(18, 25), Color("ffd34d"), 3.0)
 
 	for effect in effects:
 		var alpha := clampf(float(effect["time"]) / 0.8, 0.0, 1.0)
@@ -647,60 +742,55 @@ func _draw() -> void:
 
 	if stage_banner_time > 0.0:
 		var banner := "GLITCH 入侵！" if boss_active else "第 %d 關" % level
-		_center_text(banner, size.y * 0.31, 25, Color("83f4e4"))
+		_center_text(banner, size.y * 0.31, 25, Color("ffd34d"))
 
 	if _show_touch_controls():
-		var fire_rect := _fire_touch_rect()
-		var joystick_center := _joystick_center()
-		draw_circle(joystick_center, 56.0, Color(0.08, 0.2, 0.3, 0.78))
-		draw_circle(joystick_center, 56.0, Color("45758a"), false, 2.0)
-		draw_line(joystick_center + Vector2(-38, 0), joystick_center + Vector2(38, 0), Color("62889b"), 2.0)
-		var knob_center := joystick_center + Vector2(joystick_axis * 32.0, 0.0)
-		draw_circle(knob_center, 22.0, Color("2aa99f"))
-		draw_circle(knob_center, 22.0, Color("8af5e6"), false, 1.5)
-		draw_rect(fire_rect, Color(0.13, 0.48, 0.48, 0.88))
-		draw_rect(fire_rect, Color("6ae9d9"), false, 1.5)
 		if font != null:
-			draw_string(font, Vector2(joystick_center.x, joystick_center.y + 48), "左右移動", HORIZONTAL_ALIGNMENT_CENTER, 90, 11, Color("dffaff"))
-			draw_string(font, Vector2(fire_rect.position.x + 23, fire_rect.position.y + 48), "射擊", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("eaffff"))
+			draw_string(font, Vector2(20.0, size.y - 24.0), "拖曳移動・觸控時自動射擊", HORIZONTAL_ALIGNMENT_LEFT, size.x - 155.0, 12, Color("ffd34d"))
 
 	var burst_button := _burst_button_rect()
 	var burst_ready := burst_charges > 0 and burst_cooldown_time <= 0.0
-	draw_rect(burst_button, Color("126d79") if burst_ready else Color("162c3e"))
-	draw_rect(burst_button, Color("81f7f5") if burst_ready else Color("3e6174"), false, 1.5)
+	draw_rect(burst_button, Color("1b5bab") if burst_ready else Color("10264a"))
+	draw_rect(burst_button, Color("ffd34d") if burst_ready else Color("41699c"), false, 1.5)
 	if font != null:
 		var burst_label := "釋放 B 值" if burst_ready else ("冷卻中" if burst_cooldown_time > 0.0 else "B 值釋放")
 		var burst_detail := "可用 %d 次" % burst_charges if burst_charges > 0 and burst_cooldown_time <= 0.0 else ("%.1f 秒" % burst_cooldown_time if burst_cooldown_time > 0.0 else "進度 %d/3" % b_value)
 		var label_width := font.get_string_size(burst_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var detail_width := font.get_string_size(burst_detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(font, Vector2(burst_button.position.x + (burst_button.size.x - label_width) * 0.5, burst_button.position.y + 29), burst_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("eaffff") if burst_ready else Color("a9bac3"))
-		draw_string(font, Vector2(burst_button.position.x + (burst_button.size.x - detail_width) * 0.5, burst_button.position.y + 50), burst_detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("9afaff") if burst_charges > 0 else Color("829aa9"))
+		draw_string(font, Vector2(burst_button.position.x + (burst_button.size.x - label_width) * 0.5, burst_button.position.y + 29), burst_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("fff6dc") if burst_ready else Color("b4c9e4"))
+		draw_string(font, Vector2(burst_button.position.x + (burst_button.size.x - detail_width) * 0.5, burst_button.position.y + 50), burst_detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffd34d") if burst_charges > 0 else Color("87a9d0"))
 		if burst_charges > 0:
 			var badge_center := Vector2(burst_button.end.x - 2.0, burst_button.position.y + 3.0)
-			draw_circle(badge_center, 14.0, Color("ffb858"))
-			draw_circle(badge_center, 14.0, Color("fff1be"), false, 1.5)
+			draw_circle(badge_center, 14.0, Color("ffd34d"))
+			draw_circle(badge_center, 14.0, Color("fff5ce"), false, 1.5)
 			var badge_text := str(burst_charges) if burst_charges < 100 else "99+"
 			var badge_width := font.get_string_size(badge_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			draw_string(font, Vector2(badge_center.x - badge_width * 0.5, badge_center.y + 5.0), badge_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("351e08"))
 
 	if burst_ready_prompt_time > 0.0 and burst_charges > 0:
 		var prompt_rect := Rect2(size.x * 0.08, size.y * 0.23, size.x * 0.84, 48.0)
-		draw_rect(prompt_rect, Color(0.02, 0.25, 0.34, 0.93))
-		draw_rect(prompt_rect, Color("73eff0"), false, 1.5)
+		draw_rect(prompt_rect, Color(0.03, 0.16, 0.36, 0.95))
+		draw_rect(prompt_rect, Color("ffd34d"), false, 1.5)
 		var prompt_text := "B 值累積滿 3 格！右下角可釋放（可用 %d 次）" % burst_charges
 		if burst_cooldown_time > 0.0:
 			prompt_text = "已增加 B 值爆發次數！冷卻 %.0f 秒後可用" % burst_cooldown_time
-		_center_text(prompt_text, prompt_rect.position.y + 30.0, 14, Color("b9ffff"))
+		_center_text(prompt_text, prompt_rect.position.y + 30.0, 14, Color("fff0b3"))
+
+	if buff_notice_time > 0.0 and font != null:
+		var notice_rect := Rect2(size.x * 0.16, size.y * 0.18, size.x * 0.68, 42.0)
+		draw_rect(notice_rect, Color("0c2850"))
+		draw_rect(notice_rect, Color("ffd34d"), false, 1.5)
+		_center_text(buff_notice_text, notice_rect.position.y + 27.0, 14, Color("fff0b3"))
 
 	if paused:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.04, 0.08, 0.72))
 		var panel := _pause_rect()
-		draw_rect(panel, Color("102b42"))
-		draw_rect(panel, Color("53daca"), false, 2.0)
+		draw_rect(panel, Color("10264a"))
+		draw_rect(panel, Color("ffd34d"), false, 2.0)
 		_center_text("暫停", panel.position.y + 43, 27, Color("e8fbff"))
 		var resume := _resume_rect()
-		draw_rect(resume, Color("19b6a7"))
-		_center_text("繼續遊玩", resume.position.y + 35, 18, Color("041921"))
+		draw_rect(resume, Color("2878e6"))
+		_center_text("繼續遊玩", resume.position.y + 35, 18, Color("fff6dc"))
 		var stop := _stop_rect()
 		draw_rect(stop, Color("18273d"))
 		draw_rect(stop, Color("47627a"), false, 1.0)
@@ -710,4 +800,5 @@ func _draw() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		player_x = clampf(player_x, 32.0, maxf(32.0, size.x - 32.0))
+		player_y = clampf(player_y, 132.0, maxf(132.0, size.y - 34.0))
 		queue_redraw()

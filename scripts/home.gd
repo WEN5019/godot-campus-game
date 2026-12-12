@@ -45,39 +45,39 @@ func _draw_center(text: String, y: float, font_size: int, color: Color) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
 	for point in star_points:
-		draw_circle(point, 1.5, Color("42617e"))
+		draw_circle(point, 1.5, Color("3e73b4"))
 	for y in range(130, int(size.y), 110):
-		draw_line(Vector2(20, y), Vector2(size.x - 20, y), Color(0.15, 0.45, 0.59, 0.16), 1.0)
+		draw_line(Vector2(20, y), Vector2(size.x - 20, y), Color(0.16, 0.4, 0.78, 0.17), 1.0)
 
 	_draw_center("除錯小英雄", size.y * 0.205, 42, Color("e5fbff"))
-	_draw_center("STG  •  DEADLINE DEBUG RUN", size.y * 0.255, 15, Color("62e5d4"))
+	_draw_center("STG  •  DEADLINE DEBUG RUN", size.y * 0.255, 15, Color("ffd34d"))
 	_draw_center("作業明天就要交，清除錯誤訊息！", size.y * 0.31, 18, Color("b5c9db"))
 
 	for i in range(MODES.size()):
 		var rect := _mode_rect(i)
 		var chosen: bool = str(MODES[i]["id"]) == selected_mode
 		draw_rect(rect, Color("12314a") if chosen else Color("0c2035"))
-		draw_rect(rect, Color("43e6d2") if chosen else Color("29485d"), false, 2.0 if chosen else 1.0)
+		draw_rect(rect, Color("ffd34d") if chosen else Color("35547f"), false, 2.0 if chosen else 1.0)
 		var font := get_theme_default_font()
 		if font != null:
 			draw_string(font, Vector2(rect.position.x + 18, rect.position.y + 27), MODES[i]["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("e8fbff"))
 			draw_string(font, Vector2(rect.position.x + 18, rect.position.y + 51), MODES[i]["detail"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("9fb7c8"))
 		if chosen:
-			draw_circle(Vector2(rect.end.x - 24, rect.position.y + 33), 6, Color("65f6d8"))
+			draw_circle(Vector2(rect.end.x - 24, rect.position.y + 33), 6, Color("ffd34d"))
 
 	var start := _start_rect()
-	draw_rect(start, Color("19b6a7"))
-	draw_rect(start, Color("83fff0"), false, 2.0)
-	_draw_center("開始除錯", start.position.y + 39, 22, Color("051b25"))
+	draw_rect(start, Color("2878e6"))
+	draw_rect(start, Color("ffd34d"), false, 2.0)
+	_draw_center("開始除錯", start.position.y + 39, 22, Color("fff6dc"))
 	var controls := _controls_rect()
-	draw_rect(controls, Color("102b42"))
-	draw_rect(controls, Color("3a687b"), false, 1.0)
+	draw_rect(controls, Color("10264a"))
+	draw_rect(controls, Color("527cb5"), false, 1.0)
 	_draw_center("操作說明", controls.position.y + 30, 16, Color("d8f3f7"))
 
-	_draw_center("操作：← → 或 A / D 移動　｜　空白鍵／滑鼠左鍵射擊", size.y * 0.835, 14, Color("b9cbd8"))
-	_draw_center("每 3 格 B 值兌換 1 次爆發，右下角按鈕顯示可用次數", size.y * 0.865, 13, Color("8ddde4"))
+	_draw_center("鍵盤 ↑ ↓ ← →／WASD 全方向移動　｜　空白鍵／Enter 射擊", size.y * 0.835, 13, Color("b9cbd8"))
+	_draw_center("手機拖曳英雄移動並自動射擊　｜　每 3 格 B 值兌換 1 次爆發", size.y * 0.865, 12, Color("ffd34d"))
 	_draw_center("資通四勤 121271008 林文皓", size.y * 0.94, 16, Color("7f9cb0"))
-	_draw_center("Godot 繪圖與合成音效　•　Noto Sans TC 字型依 SIL OFL 授權", size.y * 0.975, 10, Color("668398"))
+	_draw_center("Godot 繪圖與合成音效　•　Noto Sans TC 粗體依 SIL OFL 授權", size.y * 0.975, 10, Color("668398"))
 
 
 func _input(event: InputEvent) -> void:

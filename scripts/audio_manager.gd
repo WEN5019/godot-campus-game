@@ -10,7 +10,8 @@ var sound_levels := {
 	"destroy": -9.0,
 	"hurt": -7.0,
 	"boss_clear": -5.0,
-	"burst": -6.0
+	"burst": -6.0,
+	"powerup": -8.0
 }
 
 
@@ -20,7 +21,7 @@ func _ready() -> void:
 		player.bus = "Master"
 		add_child(player)
 		players.append(player)
-	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst"]:
+	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst", "powerup"]:
 		sounds[kind] = _make_tone(kind)
 
 
@@ -65,6 +66,10 @@ func _make_tone(kind: String) -> AudioStreamWAV:
 			duration = 0.28
 			start_frequency = 240.0
 			end_frequency = 1380.0
+		"powerup":
+			duration = 0.32
+			start_frequency = 620.0
+			end_frequency = 1500.0
 
 	var frame_count := int(SAMPLE_RATE * duration)
 	var bytes := PackedByteArray()
@@ -78,6 +83,8 @@ func _make_tone(kind: String) -> AudioStreamWAV:
 			var note_index := mini(3, int(progress * 4.0))
 			frequency = float(melody[note_index])
 		elif kind == "burst":
+			frequency = lerpf(start_frequency, end_frequency, progress * progress)
+		elif kind == "powerup":
 			frequency = lerpf(start_frequency, end_frequency, progress * progress)
 		var envelope := pow(1.0 - progress, 1.7)
 		var wave := sin(TAU * frequency * time)
