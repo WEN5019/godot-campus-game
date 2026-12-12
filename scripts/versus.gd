@@ -2,6 +2,8 @@ extends Control
 
 signal finished(data: Dictionary)
 signal back_to_lobby
+signal retry_requested(network_mode: String, role: String, room_code: String)
+signal home_requested
 
 const ROUND_SECONDS := 90.0
 
@@ -9,6 +11,8 @@ var elapsed := 0.0
 var spawn_timer := 0.7
 var game_over := false
 var paused := false
+var pause_selection := 0
+var intro_time := 3.0
 var players: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
 var player_shots: Array[Dictionary] = []
@@ -36,10 +40,9 @@ func configure(connection_mode: String, role: String = "", code: String = "") ->
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	players = [
-		{"x": size.x * 0.25, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false},
-		{"x": size.x * 0.75, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false}
+		{"x": size.x * 0.25, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "speed_time": 0.0, "speed_level": 0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false},
+		{"x": size.x * 0.75, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "speed_time": 0.0, "speed_level": 0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false}
 	]
 	randomize()
 	if network_mode:
@@ -65,6 +68,10 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	if game_over or paused:
+		queue_redraw()
+		return
+	if intro_time > 0.0:
+		intro_time = maxf(0.0, intro_time - delta)
 		queue_redraw()
 		return
 	elapsed += delta
@@ -99,7 +106,9 @@ func _update_players(delta: float) -> void:
 		if bool(controls["down"]):
 			direction.y += 1.0
 		if direction != Vector2.ZERO:
-			var step := direction.normalized() * 330.0 * delta
+			var speed_level := int(player["speed_level"])
+			var speed_multiplier := 1.0 if speed_level == 0 else (1.5 if speed_level == 1 else 2.0)
+			var step := direction.normalized() * 330.0 * speed_multiplier * delta
 			player["x"] = float(player["x"]) + step.x
 			player["y"] = float(player["y"]) + step.y
 		var half_width := size.x * 0.5
@@ -116,6 +125,9 @@ func _update_players(delta: float) -> void:
 		if float(player["fan_time"]) <= 0.0:
 			player["fan_stacks"] = 0
 		player["shield_time"] = maxf(0.0, float(player["shield_time"]) - delta)
+		player["speed_time"] = maxf(0.0, float(player["speed_time"]) - delta)
+		if float(player["speed_time"]) <= 0.0:
+			player["speed_level"] = 0
 		if bool(controls["fire"]) and float(player["fire"]) <= 0.0:
 			_fire_player(index, player)
 			player["fire"] = 0.19
@@ -159,12 +171,15 @@ func _fire_player(index: int, player: Dictionary) -> void:
 			var max_angle := minf(0.62, 0.30 + float(stack_count - 1) * 0.07)
 			angle = lerpf(-max_angle, max_angle, float(shot_index) / float(bullet_count - 1))
 		var direction := Vector2(sin(angle), -cos(angle))
-		player_shots.append({"x": float(player["x"]), "y": float(player["y"]) - 20.0, "vx": direction.x * 550.0, "vy": direction.y * 550.0, "owner": index, "damage": 1, "special": false})
+		player_shots.append({"x": float(player["x"]), "y": float(player["y"]) - 20.0, "vx": direction.x * 550.0, "vy": direction.y * 550.0, "owner": index, "damage": 1, "special": false, "fan": bullet_count > 1})
 	AudioManager.play_sfx("shoot")
 
 
 func _activate_player_burst(index: int, player: Dictionary) -> void:
-	if int(player["b_charges"]) <= 0 or float(player["b_cooldown"]) > 0.0:
+	if float(player["b_cooldown"]) > 0.0:
+		AudioManager.play_sfx("b_denied")
+		return
+	if int(player["b_charges"]) <= 0:
 		return
 	player["b_charges"] = int(player["b_charges"]) - 1
 	player["b_cooldown"] = 10.0
@@ -334,6 +349,7 @@ func _apply_online_packet(packet: Dictionary) -> void:
 	powerups = _dictionary_array(packet.get("powerups", []))
 	effects = _dictionary_array(packet.get("effects", []))
 	elapsed = float(packet.get("elapsed", elapsed))
+	intro_time = float(packet.get("intro_time", intro_time))
 	if bool(packet.get("finished", false)) and not game_over:
 		game_over = true
 		network_status = "對戰結束"
@@ -367,6 +383,7 @@ func _send_online_snapshot() -> void:
 	var snapshot := {
 		"kind": "state",
 		"elapsed": elapsed,
+		"intro_time": intro_time,
 		"players": players,
 		"enemies": enemies,
 		"player_shots": player_shots,
@@ -453,13 +470,19 @@ func _update_powerups(delta: float) -> void:
 		var lane := int(item["lane"])
 		var player: Dictionary = players[lane]
 		if Vector2(float(item["x"]), float(item["y"])).distance_to(Vector2(float(player["x"]), float(player["y"]))) < 28.0:
-			if str(item["type"]) == "fan":
+			var kind := str(item["type"])
+			if kind == "fan":
 				player["fan_stacks"] = mini(5, int(player["fan_stacks"]) + 1)
 				player["fan_time"] = 10.0
 				_add_effect(Vector2(float(player["x"]), float(player["y"]) - 25.0), "扇形彈幕 %d 條" % (1 + int(player["fan_stacks"]) * 2), lane)
-			else:
+			elif kind == "shield":
 				player["shield_time"] = minf(15.0, float(player["shield_time"]) + 3.0)
 				_add_effect(Vector2(float(player["x"]), float(player["y"]) - 25.0), "護盾 %.0f 秒" % float(player["shield_time"]), lane)
+			else:
+				player["speed_level"] = mini(2, int(player["speed_level"]) + 1)
+				player["speed_time"] = float(player["speed_time"]) + 5.0
+				var multiplier := 1.5 if int(player["speed_level"]) == 1 else 2.0
+				_add_effect(Vector2(float(player["x"]), float(player["y"]) - 25.0), "移速 ×%.1f　%.0f 秒" % [multiplier, float(player["speed_time"])], lane)
 			players[lane] = player
 			AudioManager.play_sfx("powerup")
 			powerups.remove_at(i)
@@ -499,7 +522,9 @@ func _update_collisions() -> void:
 				if randf() < (0.40 if bool(enemy["elite"]) else 0.22):
 					var left := 18.0 if owner == 0 else size.x * 0.5 + 18.0
 					var right := size.x * 0.5 - 18.0 if owner == 0 else size.x - 18.0
-					powerups.append({"x": clampf(float(enemy["x"]), left, right), "y": float(enemy["y"]), "lane": owner, "type": "fan" if randf() < 0.6 else "shield", "phase": 0.0})
+					var roll := randf()
+					var kind := "fan" if roll < 0.43 else ("shield" if roll < 0.76 else "speed")
+					powerups.append({"x": clampf(float(enemy["x"]), left, right), "y": float(enemy["y"]), "lane": owner, "type": kind, "phase": 0.0})
 				_add_effect(Vector2(float(enemy["x"]), float(enemy["y"])), "+5", owner)
 				AudioManager.play_sfx("destroy")
 				enemies.remove_at(ei)
@@ -591,14 +616,54 @@ func _finish_versus() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if intro_time > 0.0 and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		intro_time = 0.0
+		AudioManager.play_sfx("click")
+		get_viewport().set_input_as_handled()
+		queue_redraw()
+		return
+	if intro_time > 0.0:
+		return
+	if event.keycode == KEY_ESCAPE:
 		if network_mode and not network_connected:
 			_close_peer()
 			back_to_lobby.emit()
+			get_viewport().set_input_as_handled()
 			return
-		paused = not paused
+		if paused:
+			paused = false
+			AudioManager.play_sfx("click")
+		elif game_over:
+			return
+		else:
+			paused = true
+			pause_selection = 0
+			AudioManager.play_sfx("click")
+		get_viewport().set_input_as_handled()
+		queue_redraw()
+		return
+	if not paused:
+		return
+	if event.keycode in [KEY_UP, KEY_DOWN]:
+		pause_selection = posmod(pause_selection + (1 if event.keycode == KEY_DOWN else -1), 3)
+		AudioManager.play_sfx("select")
+		get_viewport().set_input_as_handled()
+		queue_redraw()
+	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		AudioManager.play_sfx("click")
 		get_viewport().set_input_as_handled()
+		match pause_selection:
+			0:
+				paused = false
+			1:
+				_close_peer()
+				retry_requested.emit("online" if network_mode else "offline", network_role, room_code)
+			2:
+				_close_peer()
+				home_requested.emit()
+		queue_redraw()
 
 
 func _center_text(text: String, y: float, font_size: int, color: Color) -> void:
@@ -607,6 +672,22 @@ func _center_text(text: String, y: float, font_size: int, color: Color) -> void:
 		return
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	draw_string(font, Vector2((size.x - width) * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _draw_buff_icon(center: Vector2, kind: String) -> void:
+	if kind == "fan":
+		var pivot := center + Vector2(0.0, 4.0)
+		for angle in [-0.72, -0.36, 0.0, 0.36, 0.72]:
+			draw_line(pivot, pivot + Vector2(sin(float(angle)), -cos(float(angle))) * 8.0, Color("ffd34d"), 2.0)
+		draw_arc(pivot, 8.0, -2.35, -0.79, 12, Color("ffd34d"), 1.5)
+	elif kind == "shield":
+		var points := PackedVector2Array([center + Vector2(0, -9), center + Vector2(8, -6), center + Vector2(6, 4), center + Vector2(0, 9), center + Vector2(-6, 4), center + Vector2(-8, -6)])
+		draw_colored_polygon(points, Color(0.27, 0.61, 1.0, 0.5))
+		draw_polyline(points, Color("9bceff"), 1.5, true)
+	else:
+		var shoe := PackedVector2Array([center + Vector2(-5, -8), center + Vector2(1, -8), center + Vector2(3, -2), center + Vector2(8, 2), center + Vector2(8, 6), center + Vector2(-7, 6), center + Vector2(-7, 3), center + Vector2(-4, 1)])
+		draw_colored_polygon(shoe, Color("ffd34d"))
+		draw_polyline(shoe, Color("fff1a6"), 1.3, true)
 
 
 func _draw_player(index: int, player: Dictionary) -> void:
@@ -644,9 +725,15 @@ func _draw() -> void:
 		var p1: Dictionary = players[0]
 		var p2: Dictionary = players[1]
 		draw_string(font, Vector2(25, 40), "玩家 1　分數 %05d" % int(p1["score"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("c9e3ff"))
-		draw_string(font, Vector2(25, 68), "命 %d　B %d/3 +%d" % [int(p1["lives"]), int(p1["b_value"]), int(p1["b_charges"])], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("83b8f2"))
+		var p1_status := "命 %d　B %d/3 +%d" % [int(p1["lives"]), int(p1["b_value"]), int(p1["b_charges"])]
+		if float(p1["speed_time"]) > 0.0:
+			p1_status += "　移速 ×%.1f" % (1.5 if int(p1["speed_level"]) == 1 else 2.0)
+		draw_string(font, Vector2(25, 68), p1_status, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("83b8f2"))
 		draw_string(font, Vector2(split_x + 13.0, 40), "玩家 2　分數 %05d" % int(p2["score"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("ffe494"))
-		draw_string(font, Vector2(split_x + 13.0, 68), "命 %d　B %d/3 +%d" % [int(p2["lives"]), int(p2["b_value"]), int(p2["b_charges"])], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("e8c865"))
+		var p2_status := "命 %d　B %d/3 +%d" % [int(p2["lives"]), int(p2["b_value"]), int(p2["b_charges"])]
+		if float(p2["speed_time"]) > 0.0:
+			p2_status += "　移速 ×%.1f" % (1.5 if int(p2["speed_level"]) == 1 else 2.0)
+		draw_string(font, Vector2(split_x + 13.0, 68), p2_status, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("e8c865"))
 		var remain := maxi(0, int(ROUND_SECONDS - elapsed))
 		_center_text("%02d:%02d" % [remain / 60, remain % 60], 94.0, 12, Color("e8f2ff"))
 		var left_controls := "P1 WASD移動　Space射擊　B值爆發"
@@ -682,7 +769,7 @@ func _draw() -> void:
 			_center_text("B 值爆發 %.1f 秒" % float(player["b_time"]), size.y * 0.18 + index * 24.0, 12, Color("ffd34d"))
 
 	for shot in player_shots:
-		var color := Color("86c3ff") if int(shot["owner"]) == 0 else Color("ffe17a")
+		var color := Color("ffd34d") if bool(shot.get("special", false)) or bool(shot.get("fan", false)) else (Color("86c3ff") if int(shot["owner"]) == 0 else Color("ffe17a"))
 		var shot_size := 18.0 if bool(shot.get("special", false)) else 8.0
 		draw_line(Vector2(float(shot["x"]), float(shot["y"]) - shot_size), Vector2(float(shot["x"]), float(shot["y"]) + shot_size), color, 5.0 if bool(shot.get("special", false)) else 3.0)
 	for shot in enemy_shots:
@@ -701,12 +788,11 @@ func _draw() -> void:
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(enemy["hp"]) / float(enemy["max_hp"]), bar.size.y)), color)
 	for item in powerups:
 		var center := Vector2(float(item["x"]), float(item["y"]))
-		var is_fan := str(item["type"]) == "fan"
-		var color := Color("ffd34d") if is_fan else Color("72afff")
+		var kind := str(item["type"])
+		var color := Color("ffd34d") if kind in ["fan", "speed"] else Color("72afff")
 		draw_circle(center, 12.0, Color("10294a"))
 		draw_circle(center, 12.0, color, false, 2.0)
-		if font != null:
-			draw_string(font, center + Vector2(-7.0, 5.0), "扇" if is_fan else "盾", HORIZONTAL_ALIGNMENT_LEFT, 17, 11, color)
+		_draw_buff_icon(center, kind)
 	for i in range(2):
 		_draw_player(i, players[i])
 	for effect in effects:
@@ -716,7 +802,27 @@ func _draw() -> void:
 			draw_string(font, Vector2(float(effect["x"]), float(effect["y"])), str(effect["label"]), HORIZONTAL_ALIGNMENT_CENTER, 100.0, 13, Color(color.r, color.g, color.b, alpha))
 	if paused:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.04, 0.08, 0.75))
-		_center_text("暫停　・　按 Esc 繼續", size.y * 0.52, 27, Color("ffd34d"))
+		var panel := Rect2(size.x * 0.18, size.y * 0.25, size.x * 0.64, size.y * 0.5)
+		draw_rect(panel, Color("10264a"))
+		draw_rect(panel, Color("ffd34d"), false, 2.0)
+		_center_text("暫停", panel.position.y + 38.0, 24, Color("ffd34d"))
+		var labels := ["繼續遊玩", "重新開始", "回到首頁"]
+		for i in range(labels.size()):
+			var option := Rect2(size.x * 0.24, size.y * 0.39 + float(i) * 62.0, size.x * 0.52, 48.0)
+			draw_rect(option, Color("2878e6") if i == pause_selection else Color("18273d"))
+			draw_rect(option, Color("ffd34d") if i == pause_selection else Color("47627a"), false, 2.0 if i == pause_selection else 1.0)
+			_center_text(labels[i], option.position.y + 31.0, 17, Color("fff6dc"))
+		_center_text("↑／↓ 選擇　Enter 確認　Esc 繼續", panel.end.y - 14.0, 11, Color("a8bfd7"))
+	if intro_time > 0.0 and network_connected or (intro_time > 0.0 and not network_mode):
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.04, 0.08, 0.78))
+		var panel := Rect2(size.x * 0.13, size.y * 0.31, size.x * 0.74, size.y * 0.38)
+		draw_rect(panel, Color("10264a"))
+		draw_rect(panel, Color("ffd34d"), false, 2.0)
+		_center_text("操作說明", panel.position.y + 40.0, 23, Color("ffd34d"))
+		_center_text("P1 WASD 移動・Space 射擊・B 爆發", panel.position.y + 82.0, 15, Color("e5fbff"))
+		_center_text("P2 方向鍵移動・2 射擊・5 爆發", panel.position.y + 109.0, 15, Color("e5fbff"))
+		_center_text("存活並拿下高分！", panel.position.y + 140.0, 14, Color("b9cbd8"))
+		_center_text("%.1f 秒後開始　・　按 Enter 立即開始" % intro_time, panel.end.y - 17.0, 13, Color("ffd34d"))
 
 
 func _notification(what: int) -> void:

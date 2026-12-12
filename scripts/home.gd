@@ -1,139 +1,127 @@
 extends Control
 
-signal start_requested(mode: String)
-signal controls_requested
+signal start_requested(mode: String, difficulty: String)
 
-const STANDARD_MODES: Array[Dictionary] = [
-	{"id": "story", "name": "故事模式", "detail": "5 關後挑戰最終 BOSS"},
-	{"id": "endless", "name": "無盡模式", "detail": "每 10 關一場 BOSS，生命有限"},
-	{"id": "no_life", "name": "無欠模式", "detail": "每 10 關一場 BOSS，無限生命"}
+const MODE_OPTIONS: Array[Dictionary] = [
+	{"id": "story", "name": "故事模式", "detail": "5 關後迎戰 GLITCH"},
+	{"id": "endless", "name": "無盡模式", "detail": "每 10 關迎戰 BOSS，生命有限"},
+	{"id": "no_life", "name": "無欠模式", "detail": "每 10 關迎戰 BOSS，生命無限"},
+	{"id": "versus", "name": "雙人對戰", "detail": "離線同機或網路房間"}
+]
+const DIFFICULTIES: Array[Dictionary] = [
+	{"id": "easy", "name": "簡單", "detail": "基準難度 ×1"},
+	{"id": "normal", "name": "普通", "detail": "難度係數 ×2"},
+	{"id": "hard", "name": "困難", "detail": "難度係數 ×3"},
+	{"id": "crazy", "name": "瘋了嗎！", "detail": "難度係數 ×4"}
 ]
 
-var modes: Array[Dictionary] = []
-var selected_mode := "story"
+var page := "title"
+var selected_index := 0
 var star_points: Array[Vector2] = []
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	modes = STANDARD_MODES.duplicate(true)
-	if not _is_mobile():
-		modes.append({"id": "versus", "name": "雙人對戰", "detail": "離線同機或網路房間｜P1 WASD　P2 方向鍵"})
-	for i in range(28):
-		star_points.append(Vector2(fmod(float(i * 79 + 41), 520.0), fmod(float(i * 137 + 93), 950.0)))
+	for i in range(35):
+		star_points.append(Vector2(fmod(float(i * 79 + 41), 800.0), fmod(float(i * 137 + 93), 600.0)))
 	queue_redraw()
 
 
-func _is_mobile() -> bool:
-	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
-
-
-func _mode_rect(index: int) -> Rect2:
-	var card_height := 55.0 if not _is_mobile() else 60.0
-	var gap := 8.0 if not _is_mobile() else 9.0
-	var top := size.y * 0.39 if not _is_mobile() else size.y * 0.405
-	return Rect2(30.0, top + float(index) * (card_height + gap), size.x - 60.0, card_height)
-
-
-func _start_rect() -> Rect2:
-	return Rect2(size.x * 0.17, size.y * (0.66 if not _is_mobile() else 0.645), size.x * 0.66, 57.0)
-
-
-func _controls_rect() -> Rect2:
-	return Rect2(size.x * 0.24, size.y * (0.73 if not _is_mobile() else 0.715), size.x * 0.52, 44.0)
+func _card_rect(index: int) -> Rect2:
+	return Rect2(130.0, 195.0 + float(index) * 72.0, size.x - 260.0, 58.0)
 
 
 func _draw_center(text: String, y: float, font_size: int, color: Color) -> void:
 	var font := get_theme_default_font()
 	if font == null:
 		return
-	var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	draw_string(font, Vector2((size.x - text_width) * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, Vector2((size.x - width) * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _draw_card(options: Array[Dictionary]) -> void:
+	var font := get_theme_default_font()
+	for i in range(options.size()):
+		var rect := _card_rect(i)
+		var chosen := i == selected_index
+		draw_rect(rect, Color("12314a") if chosen else Color("0c2035"))
+		draw_rect(rect, Color("ffd34d") if chosen else Color("35547f"), false, 2.0 if chosen else 1.0)
+		if font != null:
+			draw_string(font, rect.position + Vector2(18.0, 25.0), str(options[i]["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("e8fbff"))
+			draw_string(font, rect.position + Vector2(18.0, 46.0), str(options[i]["detail"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("9fb7c8"))
+		if chosen:
+			draw_circle(Vector2(rect.end.x - 24.0, rect.position.y + 29.0), 6.0, Color("ffd34d"))
 
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
 	for point in star_points:
 		draw_circle(point, 1.5, Color("3e73b4"))
-	for y in range(130, int(size.y), 110):
-		draw_line(Vector2(20, y), Vector2(size.x - 20, y), Color(0.16, 0.4, 0.78, 0.17), 1.0)
+	for y in range(118, int(size.y), 95):
+		draw_line(Vector2(32.0, y), Vector2(size.x - 32.0, y), Color(0.16, 0.4, 0.78, 0.17), 1.0)
+	_draw_center("除錯小英雄", 118.0, 46, Color("e5fbff"))
+	_draw_center("STG  •  DEADLINE DEBUG RUN", 153.0, 15, Color("ffd34d"))
+	var font := get_theme_default_font()
+	if page == "title":
+		_draw_center("作業明天就要交，清除湧來的錯誤訊息！", 218.0, 19, Color("b5c9db"))
+		var button := Rect2(240.0, 285.0, 320.0, 66.0)
+		draw_rect(button, Color("2878e6"))
+		draw_rect(button, Color("ffd34d"), false, 2.0)
+		_draw_center("開始除錯", 327.0, 23, Color("fff6dc"))
+		_draw_center("按 Enter 開始　｜　方向鍵選擇　｜　Enter 確認", 405.0, 14, Color("b9cbd8"))
+		_draw_center("資通四勤 121271008 林文皓", 550.0, 17, Color("7f9cb0"))
+		_draw_center("原創程式繪圖與合成音效　•　PeerJS MIT　•　Noto Sans TC SIL OFL", 576.0, 10, Color("668398"))
+	elif page == "modes":
+		_draw_center("選擇遊戲模式", 185.0, 21, Color("ffd34d"))
+		_draw_card(MODE_OPTIONS)
+		_draw_center("↑／↓ 選擇　Enter 確認　Esc 返回", 520.0, 14, Color("b9cbd8"))
+		_draw_center("資通四勤 121271008 林文皓", 570.0, 15, Color("7f9cb0"))
+	else:
+		_draw_center("選擇故事難度", 185.0, 21, Color("ffd34d"))
+		_draw_card(DIFFICULTIES)
+		_draw_center("故事模式難度係數為 1、2、3、4，敵人數量與耐久依序增加", 510.0, 13, Color("b9cbd8"))
+		_draw_center("↑／↓ 選擇　Enter 確認　Esc 返回模式", 540.0, 13, Color("b9cbd8"))
+		_draw_center("資通四勤 121271008 林文皓", 570.0, 14, Color("7f9cb0"))
+	if font == null:
+		return
 
-	_draw_center("除錯小英雄", size.y * 0.205, 42, Color("e5fbff"))
-	_draw_center("STG  •  DEADLINE DEBUG RUN", size.y * 0.255, 15, Color("ffd34d"))
-	_draw_center("作業明天就要交，清除錯誤訊息！", size.y * 0.31, 18, Color("b5c9db"))
 
-	for i in range(modes.size()):
-		var rect := _mode_rect(i)
-		var chosen: bool = str(modes[i]["id"]) == selected_mode
-		draw_rect(rect, Color("12314a") if chosen else Color("0c2035"))
-		draw_rect(rect, Color("ffd34d") if chosen else Color("35547f"), false, 2.0 if chosen else 1.0)
-		var font := get_theme_default_font()
-		if font != null:
-			draw_string(font, Vector2(rect.position.x + 18, rect.position.y + 25), modes[i]["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("e8fbff"))
-			draw_string(font, Vector2(rect.position.x + 18, rect.position.y + 45), modes[i]["detail"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12 if not _is_mobile() else 13, Color("9fb7c8"))
-		if chosen:
-			draw_circle(Vector2(rect.end.x - 24, rect.position.y + 33), 6, Color("ffd34d"))
-
-	var start := _start_rect()
-	draw_rect(start, Color("2878e6"))
-	draw_rect(start, Color("ffd34d"), false, 2.0)
-	_draw_center("開始除錯", start.position.y + 39, 22, Color("fff6dc"))
-	var controls := _controls_rect()
-	draw_rect(controls, Color("10264a"))
-	draw_rect(controls, Color("527cb5"), false, 1.0)
-	_draw_center("操作說明", controls.position.y + 30, 16, Color("d8f3f7"))
-
-	_draw_center("鍵盤選模式 ↑↓　Enter 開始　C 操作說明", size.y * 0.805, 13, Color("b9cbd8"))
-	_draw_center("移動：↑↓←→／WASD　射擊：空白鍵／Enter　｜　手機拖曳自動射擊", size.y * 0.835, 11, Color("ffd34d"))
-	_draw_center("資通四勤 121271008 林文皓", size.y * 0.94, 16, Color("7f9cb0"))
-	_draw_center("原創合成音樂　•　PeerJS MIT 網路連線　•　Noto Sans TC 粗體依 SIL OFL 授權", size.y * 0.975, 9, Color("668398"))
+func _activate() -> void:
+	AudioManager.play_sfx("click")
+	if page == "title":
+		page = "modes"
+		selected_index = 0
+	elif page == "modes":
+		var mode := str(MODE_OPTIONS[selected_index]["id"])
+		if mode == "story":
+			page = "difficulty"
+			selected_index = 0
+			queue_redraw()
+			return
+		start_requested.emit(mode, "easy")
+	else:
+		start_requested.emit("story", str(DIFFICULTIES[selected_index]["id"]))
+	queue_redraw()
 
 
 func _input(event: InputEvent) -> void:
-	if (event is InputEventKey and event.pressed) or (event is InputEventScreenTouch and event.pressed):
-		AudioManager.play_bgm("menu")
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_UP, KEY_LEFT, KEY_DOWN, KEY_RIGHT]:
-			var selected_index := 0
-			for i in range(modes.size()):
-				if str(modes[i]["id"]) == selected_mode:
-					selected_index = i
-					break
-			selected_index = posmod(selected_index + (1 if event.keycode in [KEY_DOWN, KEY_RIGHT] else -1), modes.size())
-			selected_mode = str(modes[selected_index]["id"])
+		if event.keycode == KEY_ESCAPE and page != "title":
+			page = "modes" if page == "difficulty" else "title"
+			selected_index = 0
+			AudioManager.play_sfx("click")
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode in [KEY_UP, KEY_LEFT, KEY_DOWN, KEY_RIGHT] and page != "title":
+			var option_count := MODE_OPTIONS.size() if page == "modes" else DIFFICULTIES.size()
+			selected_index = posmod(selected_index + (1 if event.keycode in [KEY_DOWN, KEY_RIGHT] else -1), option_count)
 			AudioManager.play_sfx("select")
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
-			AudioManager.play_sfx("click")
+			_activate()
 			get_viewport().set_input_as_handled()
-			start_requested.emit(selected_mode)
-			return
-		if event.keycode == KEY_C:
-			AudioManager.play_sfx("click")
-			get_viewport().set_input_as_handled()
-			controls_requested.emit()
-			return
-	var pressed := false
-	var point := Vector2.ZERO
-	if event is InputEventScreenTouch and event.pressed:
-		pressed = true
-		point = event.position
-	if pressed:
-		for i in range(modes.size()):
-			if _mode_rect(i).has_point(point):
-				selected_mode = modes[i]["id"]
-				AudioManager.play_sfx("select")
-				queue_redraw()
-				return
-		if _start_rect().has_point(point):
-			AudioManager.play_sfx("click")
-			start_requested.emit(selected_mode)
-			return
-		if _controls_rect().has_point(point):
-			AudioManager.play_sfx("click")
-			controls_requested.emit()
 
 
 func _notification(what: int) -> void:

@@ -1,7 +1,6 @@
 extends Control
 
 const HOME_SCENE: PackedScene = preload("res://scenes/home.tscn")
-const CONTROLS_SCENE: PackedScene = preload("res://scenes/controls.tscn")
 const GAME_SCENE: PackedScene = preload("res://scenes/gameplay.tscn")
 const VERSUS_SCENE: PackedScene = preload("res://scenes/versus.tscn")
 const VERSUS_MENU_SCENE: PackedScene = preload("res://scenes/versus_menu.tscn")
@@ -27,26 +26,20 @@ func _show_home() -> void:
 	AudioManager.play_bgm("menu")
 	var screen := HOME_SCENE.instantiate() as Control
 	screen.start_requested.connect(_start_game)
-	screen.controls_requested.connect(_show_controls)
 	_mount(screen)
 
 
-func _show_controls() -> void:
-	AudioManager.play_bgm("menu")
-	var screen := CONTROLS_SCENE.instantiate() as Control
-	screen.back_requested.connect(_show_home)
-	_mount(screen)
-
-
-func _start_game(mode: String) -> void:
+func _start_game(mode: String, difficulty: String = "easy") -> void:
 	if mode in ["versus", "versus_online"]:
 		_show_versus_menu()
 		return
 	AudioManager.play_bgm("battle")
 	var screen: Control
 	screen = GAME_SCENE.instantiate() as Control
-	screen.configure(mode)
+	screen.configure(mode, difficulty)
 	screen.finished.connect(_show_result)
+	screen.replay_requested.connect(_start_game)
+	screen.home_requested.connect(_show_home)
 	_mount(screen)
 
 
@@ -78,6 +71,8 @@ func _start_versus(network_mode: String, role: String, room_code: String) -> voi
 	screen.configure(network_mode, role, room_code)
 	screen.finished.connect(_show_result)
 	screen.back_to_lobby.connect(_show_versus_menu)
+	screen.retry_requested.connect(_start_versus)
+	screen.home_requested.connect(_show_home)
 	_mount(screen)
 
 

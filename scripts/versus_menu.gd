@@ -12,7 +12,6 @@ var notice := ""
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	randomize()
 	room_code_entry = LineEdit.new()
 	room_code_entry.placeholder_text = "輸入 6 位房號"
@@ -180,33 +179,6 @@ func _input(event: InputEvent) -> void:
 			else:
 				_activate_network()
 			return
-	var point := Vector2.ZERO
-	var pressed := false
-	if event is InputEventScreenTouch and event.pressed:
-		point = event.position
-		pressed = true
-	if not pressed:
-		return
-	if page == "branch":
-		for i in range(3):
-			if _branch_rect(i).has_point(point):
-				selected_index = i
-				_activate_branch()
-				return
-	elif _network_rect(0).has_point(point):
-		selected_index = 0
-		_activate_network()
-	elif _network_rect(1).has_point(point):
-		selected_index = 1
-		_activate_network()
-	elif _network_rect(2).has_point(point):
-		selected_index = 2
-		_activate_network()
-	elif _network_rect(3).has_point(point):
-		selected_index = 3
-		_activate_network()
-
-
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_layout_entry()
