@@ -1,6 +1,7 @@
 extends Control
 
 signal finished(data: Dictionary)
+signal back_to_lobby
 
 const ROUND_SECONDS := 90.0
 
@@ -15,24 +16,56 @@ var enemy_shots: Array[Dictionary] = []
 var powerups: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var star_time := 0.0
+var network_mode := false
+var network_role := ""
+var room_code := ""
+var network_status := ""
+var network_connected := false
+var network_loading_time := 0.0
+var network_sync_timer := 0.0
+var remote_input: Dictionary = {"left": false, "right": false, "up": false, "down": false, "fire": false, "burst": false}
+var peer_object
+var peer_connection
+var peer_callbacks: Array = []
+var peer_script_requested := false
+var result_payload: Dictionary = {}
+
+
+func configure(connection_mode: String, role: String = "", code: String = "") -> void:
+	network_mode = connection_mode == "online"
+	network_role = role
+	room_code = code
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	players = [
-		{"x": size.x * 0.25, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0},
-		{"x": size.x * 0.75, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0}
+		{"x": size.x * 0.25, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false},
+		{"x": size.x * 0.75, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false}
 	]
 	randomize()
+	if network_mode:
+		_begin_online_setup()
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
+	star_time += delta
+	if network_mode and not network_connected:
+		network_loading_time += delta
+		_poll_online_setup()
+		if network_loading_time > 20.0 and network_status.begins_with("正在載入"):
+			network_status = "PeerJS 載入逾時，請確認網路後返回重試。"
+		queue_redraw()
+		return
+	if network_mode and network_role == "guest":
+		_send_guest_input(delta)
+		queue_redraw()
+		return
 	if game_over or paused:
 		queue_redraw()
 		return
 	elapsed += delta
-	star_time += delta
 	_update_players(delta)
 	_update_spawning(delta)
 	_update_enemies(delta)
@@ -42,34 +75,27 @@ func _process(delta: float) -> void:
 	_update_effects(delta)
 	if elapsed >= ROUND_SECONDS:
 		_finish_versus()
+	if network_mode:
+		network_sync_timer -= delta
+		if network_sync_timer <= 0.0:
+			_send_online_snapshot()
+			network_sync_timer = 0.07
 	queue_redraw()
 
 
 func _update_players(delta: float) -> void:
 	for index in range(2):
 		var player: Dictionary = players[index]
+		var controls := _read_controls(index)
 		var direction := Vector2.ZERO
-		var firing := false
-		if index == 0:
-			if Input.is_key_pressed(KEY_A):
-				direction.x -= 1.0
-			if Input.is_key_pressed(KEY_D):
-				direction.x += 1.0
-			if Input.is_key_pressed(KEY_W):
-				direction.y -= 1.0
-			if Input.is_key_pressed(KEY_S):
-				direction.y += 1.0
-			firing = Input.is_key_pressed(KEY_B)
-		else:
-			if Input.is_key_pressed(KEY_LEFT):
-				direction.x -= 1.0
-			if Input.is_key_pressed(KEY_RIGHT):
-				direction.x += 1.0
-			if Input.is_key_pressed(KEY_UP):
-				direction.y -= 1.0
-			if Input.is_key_pressed(KEY_DOWN):
-				direction.y += 1.0
-			firing = Input.is_key_pressed(KEY_2)
+		if bool(controls["left"]):
+			direction.x -= 1.0
+		if bool(controls["right"]):
+			direction.x += 1.0
+		if bool(controls["up"]):
+			direction.y -= 1.0
+		if bool(controls["down"]):
+			direction.y += 1.0
 		if direction != Vector2.ZERO:
 			var step := direction.normalized() * 330.0 * delta
 			player["x"] = float(player["x"]) + step.x
@@ -82,13 +108,44 @@ func _update_players(delta: float) -> void:
 		player["fire"] = maxf(0.0, float(player["fire"]) - delta)
 		player["invuln"] = maxf(0.0, float(player["invuln"]) - delta)
 		player["fan_time"] = maxf(0.0, float(player["fan_time"]) - delta)
+		player["b_cooldown"] = maxf(0.0, float(player["b_cooldown"]) - delta)
+		player["b_time"] = maxf(0.0, float(player["b_time"]) - delta)
+		player["b_fire"] = maxf(0.0, float(player["b_fire"]) - delta)
 		if float(player["fan_time"]) <= 0.0:
 			player["fan_stacks"] = 0
 		player["shield_time"] = maxf(0.0, float(player["shield_time"]) - delta)
-		if firing and float(player["fire"]) <= 0.0:
+		if bool(controls["fire"]) and float(player["fire"]) <= 0.0:
 			_fire_player(index, player)
 			player["fire"] = 0.19
+		if bool(controls["burst"]) and not bool(player["b_held"]):
+			_activate_player_burst(index, player)
+		player["b_held"] = bool(controls["burst"])
+		if float(player["b_time"]) > 0.0 and float(player["b_fire"]) <= 0.0:
+			_spawn_burst_volley(index, player)
+			player["b_fire"] = 0.18
 		players[index] = player
+
+
+func _read_controls(index: int) -> Dictionary:
+	if network_mode and network_role == "host" and index == 1:
+		return remote_input
+	if index == 0:
+		return {
+			"left": Input.is_key_pressed(KEY_A),
+			"right": Input.is_key_pressed(KEY_D),
+			"up": Input.is_key_pressed(KEY_W),
+			"down": Input.is_key_pressed(KEY_S),
+			"fire": Input.is_key_pressed(KEY_SPACE),
+			"burst": Input.is_key_pressed(KEY_B)
+		}
+	return {
+		"left": Input.is_key_pressed(KEY_LEFT),
+		"right": Input.is_key_pressed(KEY_RIGHT),
+		"up": Input.is_key_pressed(KEY_UP),
+		"down": Input.is_key_pressed(KEY_DOWN),
+		"fire": Input.is_key_pressed(KEY_2),
+		"burst": Input.is_key_pressed(KEY_5)
+	}
 
 
 func _fire_player(index: int, player: Dictionary) -> void:
@@ -100,8 +157,234 @@ func _fire_player(index: int, player: Dictionary) -> void:
 			var max_angle := minf(0.62, 0.30 + float(stack_count - 1) * 0.07)
 			angle = lerpf(-max_angle, max_angle, float(shot_index) / float(bullet_count - 1))
 		var direction := Vector2(sin(angle), -cos(angle))
-		player_shots.append({"x": float(player["x"]), "y": float(player["y"]) - 20.0, "vx": direction.x * 550.0, "vy": direction.y * 550.0, "owner": index})
+		player_shots.append({"x": float(player["x"]), "y": float(player["y"]) - 20.0, "vx": direction.x * 550.0, "vy": direction.y * 550.0, "owner": index, "damage": 1, "special": false})
 	AudioManager.play_sfx("shoot")
+
+
+func _activate_player_burst(index: int, player: Dictionary) -> void:
+	if int(player["b_charges"]) <= 0 or float(player["b_cooldown"]) > 0.0:
+		return
+	player["b_charges"] = int(player["b_charges"]) - 1
+	player["b_cooldown"] = 10.0
+	player["b_time"] = 5.0
+	player["b_fire"] = 0.0
+	_add_effect(Vector2(float(player["x"]), float(player["y"]) - 30.0), "B 值爆發！", index)
+	AudioManager.play_sfx("burst")
+
+
+func _spawn_burst_volley(index: int, player: Dictionary) -> void:
+	var lane_width := size.x * 0.5
+	var spread_width := lane_width / 3.0
+	var lane_left := 0.0 if index == 0 else lane_width
+	for i in range(7):
+		var x := float(player["x"]) - spread_width * 0.5 + spread_width * float(i) / 6.0
+		x = clampf(x, lane_left + 14.0, lane_left + lane_width - 14.0)
+		player_shots.append({"x": x, "y": float(player["y"]) - 22.0, "vx": 0.0, "vy": -820.0, "owner": index, "damage": 3, "special": true})
+
+
+func _begin_online_setup() -> void:
+	if not OS.has_feature("web"):
+		network_status = "網路房間僅支援 Web 網頁版。"
+		return
+	network_status = "正在載入 PeerJS 線上連線模組…"
+	_poll_online_setup()
+
+
+func _poll_online_setup() -> void:
+	if not OS.has_feature("web"):
+		return
+	var peer_ready := bool(JavaScriptBridge.eval("typeof window.Peer === 'function'", true))
+	if peer_ready:
+		_create_peer()
+		return
+	var js_state := str(JavaScriptBridge.eval("window.__debugHeroesPeerStatus || ''", true))
+	if js_state == "error":
+		network_status = "PeerJS 載入失敗，請確認可連上 unpkg.com。"
+		return
+	if peer_script_requested:
+		return
+	peer_script_requested = true
+	JavaScriptBridge.eval("""
+	(function () {
+	  if (window.__debugHeroesPeerStatus || window.Peer) return;
+	  window.__debugHeroesPeerStatus = 'loading';
+	  var script = document.createElement('script');
+	  script.src = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
+	  script.onload = function () { window.__debugHeroesPeerStatus = 'ready'; };
+	  script.onerror = function () { window.__debugHeroesPeerStatus = 'error'; };
+	  document.head.appendChild(script);
+	})();
+	""")
+
+
+func _create_peer() -> void:
+	if peer_object != null:
+		return
+	var peer_id := "debugheroes-%s" % room_code if network_role == "host" else ""
+	var options := {"host": "0.peerjs.com", "port": 443, "path": "/", "secure": true, "debug": 1}
+	if peer_id.is_empty():
+		peer_object = JavaScriptBridge.create_object("Peer", options)
+	else:
+		peer_object = JavaScriptBridge.create_object("Peer", peer_id, options)
+	var opened := JavaScriptBridge.create_callback(_on_peer_open)
+	var incoming := JavaScriptBridge.create_callback(_on_peer_connection)
+	var failed := JavaScriptBridge.create_callback(_on_peer_error)
+	peer_callbacks.append_array([opened, incoming, failed])
+	peer_object.call("on", "open", opened)
+	peer_object.call("on", "connection", incoming)
+	peer_object.call("on", "error", failed)
+	network_status = "正在連接配對服務…"
+
+
+func _on_peer_open(args: Array) -> void:
+	if network_role == "host":
+		network_status = "房間已建立，等待另一位玩家加入。"
+	else:
+		_connect_to_room()
+	queue_redraw()
+
+
+func _connect_to_room() -> void:
+	var target_id := "debugheroes-%s" % room_code
+	peer_connection = peer_object.call("connect", target_id, {"reliable": true, "serialization": "json"})
+	_attach_connection_callbacks()
+	network_status = "正在加入房間 %s…" % room_code
+
+
+func _on_peer_connection(args: Array) -> void:
+	if args.is_empty():
+		return
+	if network_connected or peer_connection != null:
+		args[0].call("close")
+		return
+	peer_connection = args[0]
+	_attach_connection_callbacks()
+
+
+func _attach_connection_callbacks() -> void:
+	var opened := JavaScriptBridge.create_callback(_on_connection_open)
+	var received := JavaScriptBridge.create_callback(_on_connection_data)
+	var closed := JavaScriptBridge.create_callback(_on_connection_closed)
+	var failed := JavaScriptBridge.create_callback(_on_peer_error)
+	peer_callbacks.append_array([opened, received, closed, failed])
+	peer_connection.call("on", "open", opened)
+	peer_connection.call("on", "data", received)
+	peer_connection.call("on", "close", closed)
+	peer_connection.call("on", "error", failed)
+
+
+func _on_connection_open(_args: Array) -> void:
+	network_connected = true
+	reset_network_clock()
+	network_status = "玩家已連線，開始除錯！"
+	if network_role == "host":
+		_send_online_snapshot()
+	else:
+		_send_network_packet({"kind": "hello", "version": 1})
+	queue_redraw()
+
+
+func reset_network_clock() -> void:
+	elapsed = 0.0
+	spawn_timer = 0.8
+
+
+func _send_network_packet(packet: Dictionary) -> void:
+	if peer_connection == null:
+		return
+	peer_connection.call("send", JSON.stringify(packet))
+
+
+func _on_connection_data(args: Array) -> void:
+	if args.is_empty():
+		return
+	var packet: Variant = JSON.parse_string(str(args[0]))
+	if not packet is Dictionary:
+		return
+	if network_role == "host" and str(packet.get("kind", "")) == "input":
+		var received_controls: Variant = packet.get("controls", {})
+		if received_controls is Dictionary:
+			remote_input = received_controls
+		return
+	if network_role != "guest" or str(packet.get("kind", "")) != "state":
+		return
+	players = _dictionary_array(packet.get("players", []))
+	enemies = _dictionary_array(packet.get("enemies", []))
+	player_shots = _dictionary_array(packet.get("player_shots", []))
+	enemy_shots = _dictionary_array(packet.get("enemy_shots", []))
+	powerups = _dictionary_array(packet.get("powerups", []))
+	effects = _dictionary_array(packet.get("effects", []))
+	elapsed = float(packet.get("elapsed", elapsed))
+	if bool(packet.get("finished", false)) and not game_over:
+		game_over = true
+		network_status = "對戰結束"
+		finished.emit(packet.get("result", {}))
+	queue_redraw()
+
+
+func _dictionary_array(value: Variant) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if value is Array:
+		for item in value:
+			if item is Dictionary:
+				result.append(item)
+	return result
+
+
+func _send_guest_input(delta: float) -> void:
+	network_sync_timer -= delta
+	if network_sync_timer > 0.0:
+		return
+	var controls := _read_controls(1)
+	if paused:
+		controls = {"left": false, "right": false, "up": false, "down": false, "fire": false, "burst": false}
+	_send_network_packet({"kind": "input", "controls": controls})
+	network_sync_timer = 0.055
+
+
+func _send_online_snapshot() -> void:
+	if not network_mode or network_role != "host" or peer_connection == null:
+		return
+	var snapshot := {
+		"kind": "state",
+		"elapsed": elapsed,
+		"players": players,
+		"enemies": enemies,
+		"player_shots": player_shots,
+		"enemy_shots": enemy_shots,
+		"powerups": powerups,
+		"effects": effects,
+		"finished": game_over,
+		"result": result_payload
+	}
+	_send_network_packet(snapshot)
+
+
+func _on_peer_error(_args: Array) -> void:
+	network_status = "連線失敗。請檢查網路、房號或重新建立房間。"
+	if network_connected and not game_over:
+		_finish_versus()
+	queue_redraw()
+
+
+func _on_connection_closed(_args: Array) -> void:
+	network_status = "對方已離線。"
+	if network_connected and not game_over:
+		_finish_versus()
+	network_connected = false
+	queue_redraw()
+
+
+func _close_peer() -> void:
+	if peer_object != null:
+		peer_object.call("destroy")
+	peer_object = null
+	peer_connection = null
+	network_connected = false
+
+
+func _exit_tree() -> void:
+	_close_peer()
 
 
 func _update_spawning(delta: float) -> void:
@@ -198,11 +481,17 @@ func _update_collisions() -> void:
 			var player: Dictionary = players[owner]
 			player["score"] = int(player["score"]) + 1
 			players[owner] = player
-			enemy["hp"] = int(enemy["hp"]) - 1
+			enemy["hp"] = int(enemy["hp"]) - int(shot.get("damage", 1))
 			_add_effect(Vector2(float(enemy["x"]), float(enemy["y"])), "+1", owner)
 			AudioManager.play_sfx("hit")
 			if int(enemy["hp"]) <= 0:
 				player["score"] = int(player["score"]) + 5
+				if bool(enemy["elite"]):
+					player["b_value"] = int(player["b_value"]) + 1
+					if int(player["b_value"]) >= 3:
+						player["b_value"] = 0
+						player["b_charges"] = int(player["b_charges"]) + 1
+						_add_effect(Vector2(float(enemy["x"]), float(enemy["y"]) - 18.0), "B 值充能 +1", owner)
 				players[owner] = player
 				if randf() < (0.40 if bool(enemy["elite"]) else 0.22):
 					var left := 18.0 if owner == 0 else size.x * 0.5 + 18.0
@@ -278,8 +567,8 @@ func _finish_versus() -> void:
 		winner = 1
 	elif int(p2["score"]) > int(p1["score"]):
 		winner = 2
-	finished.emit({
-		"mode": "versus",
+	result_payload = {
+		"mode": "versus_online" if network_mode else "versus",
 		"outcome": "duel",
 		"winner": winner,
 		"score": int(p1["score"]) + int(p2["score"]),
@@ -290,12 +579,20 @@ func _finish_versus() -> void:
 		"p2_score": int(p2["score"]),
 		"p1_lives": int(p1["lives"]),
 		"p2_lives": int(p2["lives"])
-	})
+	}
+	if network_mode and network_role == "host":
+		_send_online_snapshot()
+		await get_tree().create_timer(0.2).timeout
+	finished.emit(result_payload)
 	AudioManager.play_sfx("boss_clear")
 
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if network_mode and not network_connected:
+			_close_peer()
+			back_to_lobby.emit()
+			return
 		paused = not paused
 		AudioManager.play_sfx("click")
 		get_viewport().set_input_as_handled()
@@ -344,18 +641,47 @@ func _draw() -> void:
 		var p1: Dictionary = players[0]
 		var p2: Dictionary = players[1]
 		draw_string(font, Vector2(25, 40), "玩家 1　分數 %05d" % int(p1["score"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("c9e3ff"))
-		draw_string(font, Vector2(25, 68), "生命 %d　扇形 %d 條　護盾 %.0f 秒" % [int(p1["lives"]), 1 + int(p1["fan_stacks"]) * 2 if float(p1["fan_time"]) > 0.0 else 1, float(p1["shield_time"])], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("83b8f2"))
+		draw_string(font, Vector2(25, 68), "命 %d　B %d/3 +%d" % [int(p1["lives"]), int(p1["b_value"]), int(p1["b_charges"])], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("83b8f2"))
 		draw_string(font, Vector2(split_x + 13.0, 40), "玩家 2　分數 %05d" % int(p2["score"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("ffe494"))
-		draw_string(font, Vector2(split_x + 13.0, 68), "生命 %d　扇形 %d 條　護盾 %.0f 秒" % [int(p2["lives"]), 1 + int(p2["fan_stacks"]) * 2 if float(p2["fan_time"]) > 0.0 else 1, float(p2["shield_time"])], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("e8c865"))
+		draw_string(font, Vector2(split_x + 13.0, 68), "命 %d　B %d/3 +%d" % [int(p2["lives"]), int(p2["b_value"]), int(p2["b_charges"])], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.42, 10, Color("e8c865"))
 		var remain := maxi(0, int(ROUND_SECONDS - elapsed))
 		_center_text("%02d:%02d" % [remain / 60, remain % 60], 94.0, 12, Color("e8f2ff"))
-		draw_string(font, Vector2(20.0, 120.0), "P1 WASD 移動／B 射擊", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("83b8f2"))
-		draw_string(font, Vector2(split_x + 14.0, 120.0), "P2 方向鍵移動／上排 2 射擊", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffe494"))
+		var left_controls := "P1 WASD移動　Space射擊　B值爆發"
+		var right_controls := "P2 方向鍵移動　2射擊　5爆發"
+		if network_mode:
+			left_controls = "P1 WASD／Space／B" if network_role == "host" else "對手：WASD／Space／B"
+			right_controls = "對手：方向鍵／2／5" if network_role == "host" else "你：方向鍵／2／5"
+		draw_string(font, Vector2(18.0, 120.0), left_controls, HORIZONTAL_ALIGNMENT_LEFT, split_x - 28.0, 9, Color("83b8f2"))
+		draw_string(font, Vector2(split_x + 13.0, 120.0), right_controls, HORIZONTAL_ALIGNMENT_LEFT, split_x - 24.0, 9, Color("ffe494"))
 		_center_text("90 秒生存對戰　・　擦撞敵彈與 BUG 會失去生命　・　Esc 暫停", size.y - 15.0, 11, Color("9bb4d0"))
+	if network_mode and not network_connected:
+		draw_rect(Rect2(size.x * 0.12, size.y * 0.36, size.x * 0.76, size.y * 0.27), Color("0b1d39"))
+		draw_rect(Rect2(size.x * 0.12, size.y * 0.36, size.x * 0.76, size.y * 0.27), Color("ffd34d"), false, 2.0)
+		_center_text("網路雙人連線", size.y * 0.43, 22, Color("e8fbff"))
+		_center_text(network_status, size.y * 0.49, 13, Color("ffd34d"))
+		if network_role == "host":
+			_center_text("房間號　%s" % room_code, size.y * 0.55, 22, Color("fff0b3"))
+		_center_text("Esc 返回房間選單", size.y * 0.60, 11, Color("9bb4d0"))
+		return
+
+	for index in range(2):
+		var player: Dictionary = players[index]
+		if float(player["b_time"]) > 0.0:
+			var lane_width := size.x * 0.5
+			var width := lane_width / 3.0
+			var lane_left := 0.0 if index == 0 else lane_width
+			var center_x := clampf(float(player["x"]), lane_left + width * 0.5, lane_left + lane_width - width * 0.5)
+			var beam := Rect2(center_x - width * 0.5, 132.0, width, size.y - 240.0)
+			draw_rect(beam, Color(0.2, 0.45, 1.0, 0.13))
+			for j in range(5):
+				var beam_x := beam.position.x + width * float(j) / 4.0
+				draw_line(Vector2(beam_x, beam.position.y), Vector2(beam_x, beam.end.y), Color(1.0, 0.82, 0.3, 0.42), 2.0)
+			_center_text("B 值爆發 %.1f 秒" % float(player["b_time"]), size.y * 0.18 + index * 24.0, 12, Color("ffd34d"))
 
 	for shot in player_shots:
 		var color := Color("86c3ff") if int(shot["owner"]) == 0 else Color("ffe17a")
-		draw_line(Vector2(float(shot["x"]), float(shot["y"]) - 8.0), Vector2(float(shot["x"]), float(shot["y"]) + 8.0), color, 3.0)
+		var shot_size := 18.0 if bool(shot.get("special", false)) else 8.0
+		draw_line(Vector2(float(shot["x"]), float(shot["y"]) - shot_size), Vector2(float(shot["x"]), float(shot["y"]) + shot_size), color, 5.0 if bool(shot.get("special", false)) else 3.0)
 	for shot in enemy_shots:
 		draw_circle(Vector2(float(shot["x"]), float(shot["y"])), 4.5, Color("ff7189"))
 	for enemy in enemies:

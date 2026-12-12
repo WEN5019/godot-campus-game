@@ -76,7 +76,7 @@ func _draw() -> void:
 	_center(str(grade["title"]), card.position.y + 94.0, 17, Color("e6f1ff"))
 	_center("評分點數  %d" % int(grade["points"]), card.position.y + 126.0, 13, Color("9db5d3"))
 
-	var mode_names := {"story": "故事模式", "endless": "無盡模式", "no_life": "無欠模式", "versus": "雙人分屏對戰"}
+	var mode_names := {"story": "故事模式", "endless": "無盡模式", "no_life": "無欠模式", "versus": "雙人離線對戰", "versus_online": "雙人網路對戰"}
 	var mode := str(result_data.get("mode", "story"))
 	var time_value := float(result_data.get("elapsed", 0.0))
 	var minutes := int(time_value) / 60
@@ -88,7 +88,7 @@ func _draw() -> void:
 		"最高關卡：%d" % int(result_data.get("level", 1)),
 		"擊敗 BOSS：%d" % int(result_data.get("bosses", 0))
 	]
-	if mode == "versus":
+	if mode in ["versus", "versus_online"]:
 		lines = [
 			"玩家 1　分數 %d　生命 %d" % [int(result_data.get("p1_score", 0)), int(result_data.get("p1_lives", 0))],
 			"玩家 2　分數 %d　生命 %d" % [int(result_data.get("p2_score", 0)), int(result_data.get("p2_lives", 0))],

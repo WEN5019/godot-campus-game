@@ -4,6 +4,7 @@ const HOME_SCENE: PackedScene = preload("res://scenes/home.tscn")
 const CONTROLS_SCENE: PackedScene = preload("res://scenes/controls.tscn")
 const GAME_SCENE: PackedScene = preload("res://scenes/gameplay.tscn")
 const VERSUS_SCENE: PackedScene = preload("res://scenes/versus.tscn")
+const VERSUS_MENU_SCENE: PackedScene = preload("res://scenes/versus_menu.tscn")
 const RESULT_SCENE: PackedScene = preload("res://scenes/result.tscn")
 
 var current_screen: Control
@@ -38,14 +39,45 @@ func _show_controls() -> void:
 
 
 func _start_game(mode: String) -> void:
+	if mode in ["versus", "versus_online"]:
+		_show_versus_menu()
+		return
 	AudioManager.play_bgm("battle")
 	var screen: Control
-	if mode == "versus":
-		screen = VERSUS_SCENE.instantiate() as Control
-	else:
-		screen = GAME_SCENE.instantiate() as Control
-		screen.configure(mode)
+	screen = GAME_SCENE.instantiate() as Control
+	screen.configure(mode)
 	screen.finished.connect(_show_result)
+	_mount(screen)
+
+
+func _show_versus_menu() -> void:
+	AudioManager.play_bgm("menu")
+	var screen := VERSUS_MENU_SCENE.instantiate() as Control
+	screen.offline_requested.connect(_start_versus_offline)
+	screen.host_requested.connect(_start_versus_host)
+	screen.join_requested.connect(_start_versus_join)
+	screen.back_requested.connect(_show_home)
+	_mount(screen)
+
+
+func _start_versus_offline() -> void:
+	_start_versus("offline", "", "")
+
+
+func _start_versus_host(room_code: String) -> void:
+	_start_versus("online", "host", room_code)
+
+
+func _start_versus_join(room_code: String) -> void:
+	_start_versus("online", "guest", room_code)
+
+
+func _start_versus(network_mode: String, role: String, room_code: String) -> void:
+	AudioManager.play_bgm("battle")
+	var screen := VERSUS_SCENE.instantiate() as Control
+	screen.configure(network_mode, role, room_code)
+	screen.finished.connect(_show_result)
+	screen.back_to_lobby.connect(_show_versus_menu)
 	_mount(screen)
 
 

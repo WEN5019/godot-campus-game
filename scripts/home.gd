@@ -18,7 +18,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	modes = STANDARD_MODES.duplicate(true)
 	if not _is_mobile():
-		modes.append({"id": "versus", "name": "雙人對戰", "detail": "分屏生存競賽｜P1 WASD + B　P2 方向鍵 + 2"})
+		modes.append({"id": "versus", "name": "雙人對戰", "detail": "離線同機或網路房間｜P1 WASD　P2 方向鍵"})
 	for i in range(28):
 		star_points.append(Vector2(fmod(float(i * 79 + 41), 520.0), fmod(float(i * 137 + 93), 950.0)))
 	queue_redraw()
@@ -86,7 +86,7 @@ func _draw() -> void:
 	_draw_center("鍵盤選模式 ↑↓　Enter 開始　C 操作說明", size.y * 0.805, 13, Color("b9cbd8"))
 	_draw_center("移動：↑↓←→／WASD　射擊：空白鍵／Enter　｜　手機拖曳自動射擊", size.y * 0.835, 11, Color("ffd34d"))
 	_draw_center("資通四勤 121271008 林文皓", size.y * 0.94, 16, Color("7f9cb0"))
-	_draw_center("Godot 程式繪圖・原創合成 BGM／音效　•　Noto Sans TC 粗體依 SIL OFL 授權", size.y * 0.975, 9, Color("668398"))
+	_draw_center("原創合成音樂　•　PeerJS MIT 網路連線　•　Noto Sans TC 粗體依 SIL OFL 授權", size.y * 0.975, 9, Color("668398"))
 
 
 func _input(event: InputEvent) -> void:

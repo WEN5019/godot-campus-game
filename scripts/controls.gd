@@ -28,16 +28,18 @@ func _draw() -> void:
 	draw_string(font, Vector2(x, size.y * 0.39), "B：使用右下角 B 值爆發（強力直立彈幕）", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
 
 	draw_string(font, Vector2(x, size.y * 0.46), "雙人分屏對戰（僅桌面首頁可選）", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
-	draw_string(font, Vector2(x, size.y * 0.505), "玩家 1：W／A／S／D 移動，B 射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.545), "玩家 2：方向鍵移動，鍵盤上排數字 2 射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.505), "離線同機：P1 用 W／A／S／D 移動、空白鍵射擊、B 釋放 B 值。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.545), "P2 用方向鍵移動、上排數字 2 射擊、上排數字 5 釋放 B 值。", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d3e7ef"))
 
-	draw_string(font, Vector2(x, size.y * 0.62), "手機觸控", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
-	draw_string(font, Vector2(x, size.y * 0.665), "按住並拖曳英雄可四處移動，觸控時會自動射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.705), "電腦使用 ↑↓選模式／Enter開始／C看說明；選單以鍵盤操作。", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.59), "網路雙人", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
+	draw_string(font, Vector2(x, size.y * 0.635), "建立房間後分享 6 位房號，另一位輸入房號加入。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.67), "玩家各自在自己的瀏覽器操作；需連上 PeerJS Cloud。", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d3e7ef"))
 
-	draw_string(font, Vector2(x, size.y * 0.775), "敵機掉落強化道具", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("ffd34d"))
-	draw_string(font, Vector2(x, size.y * 0.82), "扇：10 秒彈幕可疊加，每次多 2 條（1 次 3 條、2 次 5 條）。", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.845), "盾：每次延長 3 秒（最多 15 秒）；菁英 BUG 擊敗可得 B 值。", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.715), "手機觸控", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("ffd34d"))
+	draw_string(font, Vector2(x, size.y * 0.755), "按住並拖曳英雄可四處移動，觸控時會自動射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d3e7ef"))
+
+	draw_string(font, Vector2(x, size.y * 0.80), "強化道具", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd34d"))
+	draw_string(font, Vector2(x, size.y * 0.835), "扇形可疊加；護盾可延長，菁英 BUG 擊敗會增加 B 值。", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("d3e7ef"))
 
 	var back := _back_rect()
 	draw_rect(back, Color("10264a"))
