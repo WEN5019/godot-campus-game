@@ -4,6 +4,9 @@ const SAMPLE_RATE := 22050
 
 var players: Array[AudioStreamPlayer] = []
 var sounds: Dictionary = {}
+var music_player: AudioStreamPlayer
+var music_streams: Dictionary = {}
+var current_music := ""
 var sound_levels := {
 	"shoot": -19.0,
 	"hit": -11.0,
@@ -11,7 +14,9 @@ var sound_levels := {
 	"hurt": -7.0,
 	"boss_clear": -5.0,
 	"burst": -6.0,
-	"powerup": -8.0
+	"powerup": -8.0,
+	"click": -11.0,
+	"select": -13.0
 }
 
 
@@ -21,8 +26,26 @@ func _ready() -> void:
 		player.bus = "Master"
 		add_child(player)
 		players.append(player)
-	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst", "powerup"]:
+	music_player = AudioStreamPlayer.new()
+	music_player.bus = "Master"
+	music_player.volume_db = -19.0
+	add_child(music_player)
+	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst", "powerup", "click", "select"]:
 		sounds[kind] = _make_tone(kind)
+
+
+func play_bgm(track: String) -> void:
+	if track not in ["menu", "battle"] or music_player == null:
+		return
+	if current_music == track and music_player.playing:
+		return
+	if not music_streams.has(track):
+		music_streams[track] = _make_bgm(track)
+	current_music = track
+	music_player.stop()
+	music_player.stream = music_streams[track]
+	music_player.volume_db = -21.0 if track == "menu" else -19.0
+	music_player.play()
 
 
 func play_sfx(kind: String) -> void:
@@ -70,6 +93,14 @@ func _make_tone(kind: String) -> AudioStreamWAV:
 			duration = 0.32
 			start_frequency = 620.0
 			end_frequency = 1500.0
+		"click":
+			duration = 0.075
+			start_frequency = 440.0
+			end_frequency = 620.0
+		"select":
+			duration = 0.095
+			start_frequency = 520.0
+			end_frequency = 790.0
 
 	var frame_count := int(SAMPLE_RATE * duration)
 	var bytes := PackedByteArray()
@@ -100,4 +131,52 @@ func _make_tone(kind: String) -> AudioStreamWAV:
 	stream.mix_rate = SAMPLE_RATE
 	stream.stereo = false
 	stream.data = bytes
+	return stream
+
+
+func _make_bgm(track: String) -> AudioStreamWAV:
+	# Four original synthesized measures; the loop has no third-party samples.
+	var menu_chords := [
+		[261.63, 329.63, 392.00, 493.88],
+		[220.00, 261.63, 329.63, 392.00],
+		[174.61, 220.00, 261.63, 329.63],
+		[196.00, 246.94, 293.66, 392.00]
+	]
+	var battle_chords := [
+		[220.00, 261.63, 329.63, 440.00],
+		[174.61, 220.00, 261.63, 349.23],
+		[130.81, 164.81, 196.00, 261.63],
+		[196.00, 246.94, 293.66, 392.00]
+	]
+	var chords := battle_chords if track == "battle" else menu_chords
+	var duration := 8.0
+	var frame_count := int(SAMPLE_RATE * duration)
+	var bytes := PackedByteArray()
+	bytes.resize(frame_count * 2)
+	for i in range(frame_count):
+		var time := float(i) / float(SAMPLE_RATE)
+		var measure := mini(3, int(time / 2.0))
+		var local_time := fmod(time, 2.0)
+		var chord: Array = chords[measure]
+		var tone := 0.0
+		for note in chord:
+			tone += sin(TAU * float(note) * time) * 0.115
+		var beat_length := 0.5 if track == "battle" else 1.0
+		var beat_index := int(local_time / beat_length) % chord.size()
+		var beat_time := fmod(local_time, beat_length)
+		var pluck := sin(TAU * float(chord[beat_index]) * time) * exp(-beat_time * (7.0 if track == "battle" else 4.0))
+		var bass := sin(TAU * float(chord[0]) * 0.5 * time) * 0.22
+		var pulse := 0.24 if track == "battle" else 0.12
+		tone += pluck * pulse + bass
+		var edge_fade := minf(1.0, minf(time / 0.08, (duration - time) / 0.08))
+		var sample := int(clampf(tone * edge_fade * 0.58, -1.0, 1.0) * 32767.0)
+		bytes.encode_s16(i * 2, sample)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = bytes
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frame_count
 	return stream

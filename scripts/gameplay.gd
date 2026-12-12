@@ -18,6 +18,7 @@ var player_x := 270.0
 var player_y := 815.0
 var player_invulnerable := 0.0
 var spread_buff_time := 0.0
+var spread_buff_stacks := 0
 var shield_buff_time := 0.0
 var buff_notice_time := 0.0
 var buff_notice_text := ""
@@ -30,9 +31,7 @@ var boss_active := false
 var boss: Dictionary = {}
 var paused := false
 var game_over := false
-var mouse_inside_game := false
 var control_mode := "keyboard"
-var mouse_target := Vector2(270.0, 815.0)
 var player_bullets: Array = []
 var enemy_bullets: Array = []
 var enemies: Array = []
@@ -54,24 +53,12 @@ func configure(selected_mode: String) -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	mouse_entered.connect(_on_mouse_entered)
-	mouse_exited.connect(_on_mouse_exited)
 	randomize()
 	player_x = size.x * 0.5
 	player_y = size.y * 0.84
-	mouse_target = Vector2(player_x, player_y)
-	touch_target = mouse_target
+	touch_target = Vector2(player_x, player_y)
 	_begin_level()
 	queue_redraw()
-
-
-func _on_mouse_entered() -> void:
-	mouse_inside_game = true
-
-
-func _on_mouse_exited() -> void:
-	mouse_inside_game = false
-	control_mode = "keyboard"
 
 
 func _begin_level() -> void:
@@ -128,8 +115,12 @@ func _spawn_boss() -> void:
 
 func _spawn_player_bullet() -> void:
 	var angles := [0.0]
-	if spread_buff_time > 0.0:
-		angles = [-0.34, 0.0, 0.34]
+	if spread_buff_time > 0.0 and spread_buff_stacks > 0:
+		angles.clear()
+		var bullet_count := 1 + spread_buff_stacks * 2
+		var max_angle := minf(0.62, 0.30 + float(spread_buff_stacks - 1) * 0.07)
+		for i in range(bullet_count):
+			angles.append(lerpf(-max_angle, max_angle, float(i) / float(maxi(1, bullet_count - 1))))
 	for angle_value in angles:
 		var angle := float(angle_value)
 		var direction := Vector2(sin(angle), -cos(angle))
@@ -198,13 +189,15 @@ func _spawn_powerup(origin: Vector2) -> void:
 func _collect_powerup(powerup: Dictionary) -> void:
 	var powerup_type := str(powerup["type"])
 	if powerup_type == "fan":
+		spread_buff_stacks = mini(5, spread_buff_stacks + 1)
 		spread_buff_time = 10.0
-		buff_notice_text = "扇形彈幕已啟動　10 秒"
-		_add_effect(Vector2(player_x, player_y - 38.0), "扇形彈幕　10 秒", Color("ffd34d"))
+		var fan_bullets := 1 + spread_buff_stacks * 2
+		buff_notice_text = "扇形彈幕 × %d　%d 條　10 秒" % [spread_buff_stacks, fan_bullets]
+		_add_effect(Vector2(player_x, player_y - 38.0), "彈幕增至 %d 條！" % fan_bullets, Color("ffd34d"))
 	else:
-		shield_buff_time = 3.0
-		buff_notice_text = "無敵防護已啟動　3 秒"
-		_add_effect(Vector2(player_x, player_y - 38.0), "無視攻擊　3 秒", Color("76b5ff"))
+		shield_buff_time = minf(15.0, shield_buff_time + 3.0)
+		buff_notice_text = "無敵防護　%.0f 秒" % shield_buff_time
+		_add_effect(Vector2(player_x, player_y - 38.0), "無視攻擊　%.0f 秒" % shield_buff_time, Color("76b5ff"))
 	buff_notice_time = 2.0
 	AudioManager.play_sfx("powerup")
 
@@ -236,6 +229,8 @@ func _process(delta: float) -> void:
 		burst_cooldown_time = maxf(0.0, burst_cooldown_time - delta)
 		burst_ready_prompt_time = maxf(0.0, burst_ready_prompt_time - delta)
 		spread_buff_time = maxf(0.0, spread_buff_time - delta)
+		if spread_buff_time <= 0.0:
+			spread_buff_stacks = 0
 		shield_buff_time = maxf(0.0, shield_buff_time - delta)
 		buff_notice_time = maxf(0.0, buff_notice_time - delta)
 		_update_player(delta)
@@ -269,10 +264,6 @@ func _update_player(delta: float) -> void:
 			var movement := direction.normalized() * 340.0 * delta
 			player_x += movement.x
 			player_y += movement.y
-	elif control_mode == "mouse" and mouse_inside_game:
-		var moved := Vector2(player_x, player_y).move_toward(mouse_target, 620.0 * delta)
-		player_x = moved.x
-		player_y = moved.y
 	elif control_mode == "touch" and not touch_points.is_empty():
 		var touched := Vector2(player_x, player_y).move_toward(touch_target, 760.0 * delta)
 		player_x = touched.x
@@ -280,11 +271,7 @@ func _update_player(delta: float) -> void:
 	player_x = clampf(player_x, 32.0, size.x - 32.0)
 	player_y = clampf(player_y, 132.0, size.y - 34.0)
 
-	var firing := touch_shoot
-	if control_mode == "keyboard":
-		firing = firing or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
-	else:
-		firing = firing or (mouse_inside_game and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var firing := touch_shoot or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
 	if firing and shot_cooldown <= 0.0:
 		_spawn_player_bullet()
 		shot_cooldown = 0.19
@@ -525,7 +512,7 @@ func _show_touch_controls() -> bool:
 	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 
-func _handle_pause_click(point: Vector2) -> void:
+func _handle_pause_touch(point: Vector2) -> void:
 	if _resume_rect().has_point(point):
 		paused = false
 	elif _stop_rect().has_point(point):
@@ -543,45 +530,24 @@ func _input(event: InputEvent) -> void:
 				queue_redraw()
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventMouseMotion:
-		if Rect2(Vector2.ZERO, size).has_point(event.position):
-			mouse_inside_game = true
-			control_mode = "mouse"
-			mouse_target = event.position
-		else:
-			mouse_inside_game = false
-			control_mode = "keyboard"
 	if paused:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_handle_pause_click(event.position)
-		elif event is InputEventScreenTouch:
+		if event is InputEventScreenTouch:
 			if event.pressed:
-				_handle_pause_click(event.position)
+				AudioManager.play_sfx("click")
+				_handle_pause_touch(event.position)
 			else:
 				touch_points.erase(event.index)
 				_refresh_touch_state()
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if _burst_button_rect().has_point(event.position):
-			_activate_burst()
-			get_viewport().set_input_as_handled()
-			return
-		if _pause_button_rect().has_point(event.position):
-			paused = true
-			queue_redraw()
-			get_viewport().set_input_as_handled()
-			return
-		if Rect2(Vector2.ZERO, size).has_point(event.position):
-			mouse_inside_game = true
-			control_mode = "mouse"
-			mouse_target = event.position
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _pause_button_rect().has_point(event.position):
+				AudioManager.play_sfx("click")
 				paused = true
 				queue_redraw()
 				return
 			if _burst_button_rect().has_point(event.position):
+				AudioManager.play_sfx("click")
 				_activate_burst()
 				return
 			touch_points[event.index] = event.position
@@ -618,10 +584,15 @@ func _center_text(text: String, y: float, font_size: int, color: Color) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
-	for i in range(40):
+	# Repeating downward star trails make the ship feel like it is rushing forward.
+	# This procedural loop is built into Godot so the Web export needs no GIF decoder.
+	for i in range(68):
 		var x := fmod(float(i * 79 + 33), size.x)
-		var y := fmod(float(i * 137 + 17) + elapsed * (20.0 + float(level) * 2.0), size.y)
-		draw_circle(Vector2(x, y), 1.4, Color("3d70a6"))
+		var speed := 34.0 + float(i % 6) * 15.0 + float(level) * 2.0
+		var y := fmod(float(i * 137 + 17) + elapsed * speed, size.y)
+		var trail := 3.0 + float(i % 5) * 2.5
+		var tint := Color("ffd34d") if i % 13 == 0 else Color("5d9fe2")
+		draw_line(Vector2(x, y - trail), Vector2(x, y), Color(tint.r, tint.g, tint.b, 0.68), 1.0 if i % 4 else 1.5)
 	for y in range(145, int(size.y), 110):
 		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.15, 0.38, 0.72, 0.18), 1.0)
 
@@ -638,11 +609,11 @@ func _draw() -> void:
 		draw_string(font, Vector2(size.x * 0.38, 43), "B %d/3" % b_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, b_color)
 		draw_string(font, Vector2(size.x * 0.55, 43), life_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd34d"))
 		draw_string(font, Vector2(size.x * 0.38, 75), "%s　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("b4c9e4"))
-		var buff_line := "道具：扇形彈幕 10 秒　／　無敵防護 3 秒"
+		var buff_line := "道具：扇形可疊加（每次 +2 條）　／　護盾每次 +3 秒"
 		if spread_buff_time > 0.0 or shield_buff_time > 0.0:
 			buff_line = "強化中："
 			if spread_buff_time > 0.0:
-				buff_line += "扇形 %.1f 秒　" % spread_buff_time
+				buff_line += "扇形 %d 條・%.1f 秒　" % [1 + spread_buff_stacks * 2, spread_buff_time]
 			if shield_buff_time > 0.0:
 				buff_line += "無敵 %.1f 秒" % shield_buff_time
 		draw_string(font, Vector2(25, 104), buff_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 160.0, 11, Color("ffd34d") if spread_buff_time > 0.0 or shield_buff_time > 0.0 else Color("87a9d0"))
@@ -650,7 +621,8 @@ func _draw() -> void:
 	draw_rect(pause_rect, Color("12315c"))
 	draw_rect(pause_rect, Color("ffd34d"), false, 1.0)
 	if font != null:
-		draw_string(font, Vector2(pause_rect.position.x + 10, pause_rect.position.y + 30), "Ⅱ", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("ffd34d"))
+		var pause_label := "Ⅱ" if _show_touch_controls() else "Esc"
+		draw_string(font, Vector2(pause_rect.position.x + (10 if _show_touch_controls() else 3), pause_rect.position.y + 30), pause_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if not _show_touch_controls() else 19, Color("ffd34d"))
 	if boss_active:
 		var bar_rect := Rect2(size.x * 0.2, 122, size.x * 0.6, 10)
 		draw_rect(bar_rect, Color("1a2e53"))
@@ -753,7 +725,7 @@ func _draw() -> void:
 	draw_rect(burst_button, Color("1b5bab") if burst_ready else Color("10264a"))
 	draw_rect(burst_button, Color("ffd34d") if burst_ready else Color("41699c"), false, 1.5)
 	if font != null:
-		var burst_label := "釋放 B 值" if burst_ready else ("冷卻中" if burst_cooldown_time > 0.0 else "B 值釋放")
+		var burst_label := ("釋放 B 值" if _show_touch_controls() else "B 鍵釋放") if burst_ready else ("冷卻中" if burst_cooldown_time > 0.0 else ("B 值按鈕" if _show_touch_controls() else "B 值：B 鍵"))
 		var burst_detail := "可用 %d 次" % burst_charges if burst_charges > 0 and burst_cooldown_time <= 0.0 else ("%.1f 秒" % burst_cooldown_time if burst_cooldown_time > 0.0 else "進度 %d/3" % b_value)
 		var label_width := font.get_string_size(burst_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var detail_width := font.get_string_size(burst_detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x

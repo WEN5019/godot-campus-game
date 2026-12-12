@@ -58,8 +58,11 @@ func _draw() -> void:
 		draw_circle(Vector2(x, y), 1.5, Color("42617e"))
 
 	var outcome := str(result_data.get("outcome", "fail"))
+	var winner := int(result_data.get("winner", 0))
 	var title := "除錯成功！" if outcome == "win" else ("挑戰結束" if outcome == "stopped" else "生命歸零")
-	var title_color := Color("ffd34d") if outcome == "win" else Color("ff8798")
+	if outcome == "duel":
+		title = "平手！" if winner == 0 else "玩家 %d 獲勝！" % winner
+	var title_color := Color("ffd34d") if outcome in ["win", "duel"] else Color("ff8798")
 	_center("RUN EVALUATION", size.y * 0.16, 16, Color("70b6ff"))
 	_center(title, size.y * 0.245, 36, title_color)
 	_center("除錯小英雄 STG　•　成績評定", size.y * 0.30, 17, Color("d7e8ff"))
@@ -73,7 +76,7 @@ func _draw() -> void:
 	_center(str(grade["title"]), card.position.y + 94.0, 17, Color("e6f1ff"))
 	_center("評分點數  %d" % int(grade["points"]), card.position.y + 126.0, 13, Color("9db5d3"))
 
-	var mode_names := {"story": "故事模式", "endless": "無盡模式", "no_life": "無欠模式"}
+	var mode_names := {"story": "故事模式", "endless": "無盡模式", "no_life": "無欠模式", "versus": "雙人分屏對戰"}
 	var mode := str(result_data.get("mode", "story"))
 	var time_value := float(result_data.get("elapsed", 0.0))
 	var minutes := int(time_value) / 60
@@ -85,6 +88,13 @@ func _draw() -> void:
 		"最高關卡：%d" % int(result_data.get("level", 1)),
 		"擊敗 BOSS：%d" % int(result_data.get("bosses", 0))
 	]
+	if mode == "versus":
+		lines = [
+			"玩家 1　分數 %d　生命 %d" % [int(result_data.get("p1_score", 0)), int(result_data.get("p1_lives", 0))],
+			"玩家 2　分數 %d　生命 %d" % [int(result_data.get("p2_score", 0)), int(result_data.get("p2_lives", 0))],
+			"對戰時間：%02d:%02d" % [minutes, seconds],
+			"獲勝者：%s" % ("平手" if winner == 0 else "玩家 %d" % winner)
+		]
 	var font := get_theme_default_font()
 	if font != null:
 		for i in range(lines.size()):
@@ -98,22 +108,34 @@ func _draw() -> void:
 	draw_rect(home, Color("10264a"))
 	draw_rect(home, Color("527cb5"), false, 1.0)
 	_center("回到首頁", home.position.y + 38, 19, Color("d8e8ff"))
+	if font != null:
+		draw_string(font, Vector2(size.x * 0.21, size.y * 0.925), "鍵盤：Enter／R 再玩　｜　H 回首頁", HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.65, 12, Color("8ba9ca"))
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_R]:
+			AudioManager.play_sfx("click")
+			replay_requested.emit(str(result_data.get("mode", "story")))
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode in [KEY_H, KEY_ESCAPE]:
+			AudioManager.play_sfx("click")
+			home_requested.emit()
+			get_viewport().set_input_as_handled()
+			return
 	var pressed := false
 	var point := Vector2.ZERO
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		pressed = true
-		point = event.position
-	elif event is InputEventScreenTouch and event.pressed:
+	if event is InputEventScreenTouch and event.pressed:
 		pressed = true
 		point = event.position
 	if not pressed:
 		return
 	if _retry_rect().has_point(point):
+		AudioManager.play_sfx("click")
 		replay_requested.emit(str(result_data.get("mode", "story")))
 	elif _home_rect().has_point(point):
+		AudioManager.play_sfx("click")
 		home_requested.emit()
 
 

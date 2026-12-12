@@ -24,20 +24,20 @@ func _draw() -> void:
 	var x := 42.0
 	draw_string(font, Vector2(x, size.y * 0.265), "電腦鍵盤", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
 	draw_string(font, Vector2(x, size.y * 0.31), "↑／↓／←／→ 或 W／A／S／D：全方向移動", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.35), "空白鍵／Enter：連續射擊　｜　Esc：暫停", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.39), "B：使用右下角 B 值爆發（強力直立彈幕）", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.35), "空白鍵／Enter：連續射擊　｜　Esc：暫停", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.39), "B：使用右下角 B 值爆發（強力直立彈幕）", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
 
-	draw_string(font, Vector2(x, size.y * 0.46), "電腦滑鼠", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
-	draw_string(font, Vector2(x, size.y * 0.505), "在遊戲畫面內移動滑鼠控制英雄，按住左鍵射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.545), "滑鼠離開遊戲畫面或按下鍵盤操作鍵，改由鍵盤控制。", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.46), "雙人分屏對戰（僅桌面首頁可選）", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
+	draw_string(font, Vector2(x, size.y * 0.505), "玩家 1：W／A／S／D 移動，B 射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.545), "玩家 2：方向鍵移動，鍵盤上排數字 2 射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d3e7ef"))
 
 	draw_string(font, Vector2(x, size.y * 0.62), "手機觸控", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd34d"))
 	draw_string(font, Vector2(x, size.y * 0.665), "按住並拖曳英雄可四處移動，觸控時會自動射擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.705), "每 3 格 B 值可充能 1 次；右下角按鈕顯示次數，冷卻 10 秒。", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.705), "電腦使用 ↑↓選模式／Enter開始／C看說明；選單以鍵盤操作。", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("d3e7ef"))
 
 	draw_string(font, Vector2(x, size.y * 0.775), "敵機掉落強化道具", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("ffd34d"))
-	draw_string(font, Vector2(x, size.y * 0.82), "扇：10 秒扇形彈幕　｜　盾：3 秒無視敵方攻擊。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("d3e7ef"))
-	draw_string(font, Vector2(x, size.y * 0.845), "菁英 BUG 約有 30% 機率出現，擊敗可取得 1 格 B 值。", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.82), "扇：10 秒彈幕可疊加，每次多 2 條（1 次 3 條、2 次 5 條）。", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d3e7ef"))
+	draw_string(font, Vector2(x, size.y * 0.845), "盾：每次延長 3 秒（最多 15 秒）；菁英 BUG 擊敗可得 B 值。", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("d3e7ef"))
 
 	var back := _back_rect()
 	draw_rect(back, Color("10264a"))
@@ -47,15 +47,18 @@ func _draw() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER]:
+		AudioManager.play_sfx("click")
+		back_requested.emit()
+		get_viewport().set_input_as_handled()
+		return
 	var pressed := false
 	var point := Vector2.ZERO
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		pressed = true
-		point = event.position
-	elif event is InputEventScreenTouch and event.pressed:
+	if event is InputEventScreenTouch and event.pressed:
 		pressed = true
 		point = event.position
 	if pressed and _back_rect().has_point(point):
+		AudioManager.play_sfx("click")
 		back_requested.emit()
 
 
