@@ -152,6 +152,7 @@ func _draw() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
 			if page == "network":
 				page = "branch"
 				selected_index = 1
@@ -173,11 +174,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			get_viewport().set_input_as_handled()
 			if page == "branch":
 				_activate_branch()
 			else:
 				_activate_network()
-			get_viewport().set_input_as_handled()
 			return
 	var point := Vector2.ZERO
 	var pressed := false

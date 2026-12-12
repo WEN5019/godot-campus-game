@@ -24,10 +24,8 @@ var network_connected := false
 var network_loading_time := 0.0
 var network_sync_timer := 0.0
 var remote_input: Dictionary = {"left": false, "right": false, "up": false, "down": false, "fire": false, "burst": false}
-var peer_object
-var peer_connection
-var peer_callbacks: Array = []
 var peer_script_requested := false
+var peer_started := false
 var result_payload: Dictionary = {}
 
 
@@ -51,13 +49,17 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	star_time += delta
-	if network_mode and not network_connected:
-		network_loading_time += delta
-		_poll_online_setup()
-		if network_loading_time > 20.0 and network_status.begins_with("正在載入"):
-			network_status = "PeerJS 載入逾時，請確認網路後返回重試。"
-		queue_redraw()
-		return
+	if network_mode:
+		if peer_started:
+			_poll_online_connection()
+		else:
+			_poll_online_setup()
+		if not network_connected:
+			network_loading_time += delta
+			if network_loading_time > 30.0 and not network_status.begins_with("連線失敗"):
+				network_status = "連線逾時，請檢查網路或房號後重試。"
+			queue_redraw()
+			return
 	if network_mode and network_role == "guest":
 		_send_guest_input(delta)
 		queue_redraw()
@@ -218,70 +220,90 @@ func _poll_online_setup() -> void:
 
 
 func _create_peer() -> void:
-	if peer_object != null:
+	if peer_started:
 		return
-	var peer_id := "debugheroes-%s" % room_code if network_role == "host" else ""
-	var options := {"host": "0.peerjs.com", "port": 443, "path": "/", "secure": true, "debug": 1}
-	if peer_id.is_empty():
-		peer_object = JavaScriptBridge.create_object("Peer", options)
-	else:
-		peer_object = JavaScriptBridge.create_object("Peer", peer_id, options)
-	var opened := JavaScriptBridge.create_callback(_on_peer_open)
-	var incoming := JavaScriptBridge.create_callback(_on_peer_connection)
-	var failed := JavaScriptBridge.create_callback(_on_peer_error)
-	peer_callbacks.append_array([opened, incoming, failed])
-	peer_object.call("on", "open", opened)
-	peer_object.call("on", "connection", incoming)
-	peer_object.call("on", "error", failed)
+	peer_started = true
+	var host_id := "debugheroes-%s" % room_code
+	var peer_options := "{host:'0.peerjs.com', port:443, path:'/', secure:true, debug:1}"
+	var is_host := "true" if network_role == "host" else "false"
+	var js_host_id := JSON.stringify(host_id)
+	var js_script := """
+	(function () {
+	  try {
+	    window.__debugHeroesNetStatus = 'opening';
+	    window.__debugHeroesNetIncoming = [];
+	    window.__debugHeroesNetConn = null;
+	    var options = %s;
+	    var isHost = %s;
+	    var hostId = %s;
+	    var peer = isHost ? new Peer(hostId, options) : new Peer(options);
+	    window.__debugHeroesNetPeer = peer;
+	    function attach(conn) {
+	      if (window.__debugHeroesNetConn && window.__debugHeroesNetConn !== conn) {
+	        conn.close();
+	        return;
+	      }
+	      window.__debugHeroesNetConn = conn;
+	      conn.on('open', function () { window.__debugHeroesNetStatus = 'connected'; });
+	      conn.on('data', function (data) {
+	        window.__debugHeroesNetIncoming.push(typeof data === 'string' ? data : JSON.stringify(data));
+	      });
+	      conn.on('close', function () { window.__debugHeroesNetStatus = 'closed'; });
+	      conn.on('error', function (err) {
+	        window.__debugHeroesNetStatus = 'error:' + (err.type || err.message || 'connection');
+	      });
+	    }
+	    peer.on('open', function () {
+	      if (isHost) {
+	        window.__debugHeroesNetStatus = 'waiting';
+	      } else {
+	        window.__debugHeroesNetStatus = 'connecting';
+	        attach(peer.connect(hostId, {reliable:true, serialization:'json'}));
+	      }
+	    });
+	    peer.on('connection', attach);
+	    peer.on('error', function (err) {
+	      window.__debugHeroesNetStatus = 'error:' + (err.type || err.message || 'peer');
+	    });
+	  } catch (err) {
+	    window.__debugHeroesNetStatus = 'error:' + (err.message || err);
+	  }
+	})();
+	""" % [peer_options, is_host, js_host_id]
+	JavaScriptBridge.eval(js_script, true)
 	network_status = "正在連接配對服務…"
 
 
-func _on_peer_open(args: Array) -> void:
-	if network_role == "host":
+func _poll_online_connection() -> void:
+	if not OS.has_feature("web"):
+		return
+	var state := str(JavaScriptBridge.eval("window.__debugHeroesNetStatus || ''", true))
+	if state == "waiting":
 		network_status = "房間已建立，等待另一位玩家加入。"
-	else:
-		_connect_to_room()
-	queue_redraw()
-
-
-func _connect_to_room() -> void:
-	var target_id := "debugheroes-%s" % room_code
-	peer_connection = peer_object.call("connect", target_id, {"reliable": true, "serialization": "json"})
-	_attach_connection_callbacks()
-	network_status = "正在加入房間 %s…" % room_code
-
-
-func _on_peer_connection(args: Array) -> void:
-	if args.is_empty():
+	elif state == "connecting":
+		network_status = "正在加入房間 %s…" % room_code
+	elif state == "connected" and not network_connected:
+		network_connected = true
+		reset_network_clock()
+		network_status = "玩家已連線，開始除錯！"
+		if network_role == "host":
+			_send_online_snapshot()
+		else:
+			_send_network_packet({"kind": "hello", "version": 1})
+	elif state.begins_with("error:"):
+		network_status = "連線失敗：%s" % state.trim_prefix("error:")
+	elif state == "closed":
+		network_status = "對方已離線。"
+		if network_connected and not game_over:
+			_finish_versus()
 		return
-	if network_connected or peer_connection != null:
-		args[0].call("close")
-		return
-	peer_connection = args[0]
-	_attach_connection_callbacks()
-
-
-func _attach_connection_callbacks() -> void:
-	var opened := JavaScriptBridge.create_callback(_on_connection_open)
-	var received := JavaScriptBridge.create_callback(_on_connection_data)
-	var closed := JavaScriptBridge.create_callback(_on_connection_closed)
-	var failed := JavaScriptBridge.create_callback(_on_peer_error)
-	peer_callbacks.append_array([opened, received, closed, failed])
-	peer_connection.call("on", "open", opened)
-	peer_connection.call("on", "data", received)
-	peer_connection.call("on", "close", closed)
-	peer_connection.call("on", "error", failed)
-
-
-func _on_connection_open(_args: Array) -> void:
-	network_connected = true
-	reset_network_clock()
-	network_status = "玩家已連線，開始除錯！"
-	if network_role == "host":
-		_send_online_snapshot()
-	else:
-		_send_network_packet({"kind": "hello", "version": 1})
-	queue_redraw()
+	var raw_messages := str(JavaScriptBridge.eval("JSON.stringify((window.__debugHeroesNetIncoming || []).splice(0))", true))
+	var messages: Variant = JSON.parse_string(raw_messages)
+	if messages is Array:
+		for raw_message in messages:
+			var packet: Variant = JSON.parse_string(str(raw_message))
+			if packet is Dictionary:
+				_apply_online_packet(packet)
 
 
 func reset_network_clock() -> void:
@@ -290,17 +312,14 @@ func reset_network_clock() -> void:
 
 
 func _send_network_packet(packet: Dictionary) -> void:
-	if peer_connection == null:
+	if not network_connected or not OS.has_feature("web"):
 		return
-	peer_connection.call("send", JSON.stringify(packet))
+	var payload := JSON.stringify(packet)
+	var js_payload := JSON.stringify(payload)
+	JavaScriptBridge.eval("if (window.__debugHeroesNetConn && window.__debugHeroesNetConn.open) window.__debugHeroesNetConn.send(%s);" % js_payload, true)
 
 
-func _on_connection_data(args: Array) -> void:
-	if args.is_empty():
-		return
-	var packet: Variant = JSON.parse_string(str(args[0]))
-	if not packet is Dictionary:
-		return
+func _apply_online_packet(packet: Dictionary) -> void:
 	if network_role == "host" and str(packet.get("kind", "")) == "input":
 		var received_controls: Variant = packet.get("controls", {})
 		if received_controls is Dictionary:
@@ -343,7 +362,7 @@ func _send_guest_input(delta: float) -> void:
 
 
 func _send_online_snapshot() -> void:
-	if not network_mode or network_role != "host" or peer_connection == null:
+	if not network_mode or network_role != "host" or not network_connected:
 		return
 	var snapshot := {
 		"kind": "state",
@@ -360,27 +379,11 @@ func _send_online_snapshot() -> void:
 	_send_network_packet(snapshot)
 
 
-func _on_peer_error(_args: Array) -> void:
-	network_status = "連線失敗。請檢查網路、房號或重新建立房間。"
-	if network_connected and not game_over:
-		_finish_versus()
-	queue_redraw()
-
-
-func _on_connection_closed(_args: Array) -> void:
-	network_status = "對方已離線。"
-	if network_connected and not game_over:
-		_finish_versus()
-	network_connected = false
-	queue_redraw()
-
-
 func _close_peer() -> void:
-	if peer_object != null:
-		peer_object.call("destroy")
-	peer_object = null
-	peer_connection = null
+	if OS.has_feature("web") and peer_started:
+		JavaScriptBridge.eval("if (window.__debugHeroesNetPeer) window.__debugHeroesNetPeer.destroy(); window.__debugHeroesNetPeer = null; window.__debugHeroesNetConn = null;", true)
 	network_connected = false
+	peer_started = false
 
 
 func _exit_tree() -> void:

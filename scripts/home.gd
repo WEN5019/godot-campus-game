@@ -107,13 +107,13 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 			AudioManager.play_sfx("click")
-			start_requested.emit(selected_mode)
 			get_viewport().set_input_as_handled()
+			start_requested.emit(selected_mode)
 			return
 		if event.keycode == KEY_C:
 			AudioManager.play_sfx("click")
-			controls_requested.emit()
 			get_viewport().set_input_as_handled()
+			controls_requested.emit()
 			return
 	var pressed := false
 	var point := Vector2.ZERO
