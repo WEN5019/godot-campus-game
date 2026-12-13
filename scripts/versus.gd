@@ -41,8 +41,8 @@ func configure(connection_mode: String, role: String = "", code: String = "") ->
 
 func _ready() -> void:
 	players = [
-		{"x": size.x * 0.25, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "speed_time": 0.0, "speed_level": 0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false},
-		{"x": size.x * 0.75, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "speed_time": 0.0, "speed_level": 0, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false}
+		{"x": size.x * 0.25, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "speed_time": 0.0, "speed_level": 0, "buff_counts": {"fan": 0, "shield": 0, "speed": 0}, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false},
+		{"x": size.x * 0.75, "y": size.y * 0.80, "score": 0, "lives": 3, "fire": 0.0, "invuln": 0.0, "fan_time": 0.0, "fan_stacks": 0, "shield_time": 0.0, "speed_time": 0.0, "speed_level": 0, "buff_counts": {"fan": 0, "shield": 0, "speed": 0}, "b_value": 0, "b_charges": 0, "b_cooldown": 0.0, "b_time": 0.0, "b_fire": 0.0, "b_held": false}
 	]
 	randomize()
 	if network_mode:
@@ -471,6 +471,9 @@ func _update_powerups(delta: float) -> void:
 		var player: Dictionary = players[lane]
 		if Vector2(float(item["x"]), float(item["y"])).distance_to(Vector2(float(player["x"]), float(player["y"]))) < 28.0:
 			var kind := str(item["type"])
+			var buff_counts: Dictionary = player.get("buff_counts", {"fan": 0, "shield": 0, "speed": 0})
+			buff_counts[kind] = int(buff_counts.get(kind, 0)) + 1
+			player["buff_counts"] = buff_counts
 			if kind == "fan":
 				player["fan_stacks"] = mini(5, int(player["fan_stacks"]) + 1)
 				player["fan_time"] = 10.0
@@ -606,7 +609,9 @@ func _finish_versus() -> void:
 		"p1_score": int(p1["score"]),
 		"p2_score": int(p2["score"]),
 		"p1_lives": int(p1["lives"]),
-		"p2_lives": int(p2["lives"])
+		"p2_lives": int(p2["lives"]),
+		"p1_buff_counts": p1.get("buff_counts", {}).duplicate(true),
+		"p2_buff_counts": p2.get("buff_counts", {}).duplicate(true)
 	}
 	if network_mode and network_role == "host":
 		_send_online_snapshot()

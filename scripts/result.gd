@@ -52,6 +52,38 @@ func _center(text: String, y: float, font_size: int, color: Color) -> void:
 	draw_string(font, Vector2((size.x - width) * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
+func _draw_buff_summary(font: Font, mode: String) -> void:
+	var panel := Rect2(size.x * 0.56, size.y * 0.44, size.x * 0.34, size.y * 0.30)
+	draw_rect(panel, Color("10264a"))
+	draw_rect(panel, Color("3c67a0"), false, 1.0)
+	var versus_mode := mode in ["versus", "versus_online"]
+	draw_string(font, panel.position + Vector2(12.0, 22.0), "對戰道具拾取" if versus_mode else "各類 BUFF 拾取", HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 24.0, 14, Color("ffd34d"))
+	if versus_mode:
+		for player_index in range(2):
+			var counts_key := "p%d_buff_counts" % (player_index + 1)
+			var counts: Dictionary = result_data.get(counts_key, {})
+			var pickup_line := "P%d　扇形 %d　護盾 %d　移速 %d" % [
+				player_index + 1,
+				int(counts.get("fan", 0)),
+				int(counts.get("shield", 0)),
+				int(counts.get("speed", 0))
+			]
+			draw_string(font, panel.position + Vector2(12.0, 53.0 + float(player_index) * 30.0), pickup_line, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 24.0, 12, Color("d6e7ff"))
+	else:
+		var counts: Dictionary = result_data.get("buff_counts", {})
+		var buff_rows := [
+			{"key": "fan", "label": "扇形彈幕"},
+			{"key": "shield", "label": "護盾"},
+			{"key": "speed", "label": "移速"},
+			{"key": "heart", "label": "心心回血"},
+			{"key": "b", "label": "B 值補給"}
+		]
+		for row_index in range(buff_rows.size()):
+			var row: Dictionary = buff_rows[row_index]
+			var item_line := "%s　×%d" % [str(row["label"]), int(counts.get(str(row["key"]), 0))]
+			draw_string(font, panel.position + Vector2(12.0, 47.0 + float(row_index) * 21.0), item_line, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 24.0, 12, Color("d6e7ff"))
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
 	# Continue the combat starfield from the exact scroll offset at victory/defeat.
@@ -108,7 +140,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if font != null:
 		for i in range(lines.size()):
-			draw_string(font, Vector2(size.x * 0.22, size.y * 0.455 + float(i) * 23.0), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("c5d9f5"))
+			draw_string(font, Vector2(size.x * 0.10, size.y * 0.455 + float(i) * 20.0), lines[i], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.43, 12, Color("c5d9f5"))
+		_draw_buff_summary(font, mode)
 
 	var retry := _retry_rect()
 	draw_rect(retry, Color("2878e6") if selected_button == 0 else Color("17365a"))

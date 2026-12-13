@@ -17,6 +17,7 @@ var intro_time := 3.0
 var score := 0
 var lives := 3
 var max_lives := 3
+var buff_counts := {"fan": 0, "shield": 0, "speed": 0, "heart": 0, "b": 0}
 var b_value := 0
 var burst_charges := 0
 var burst_cooldown_time := 0.0
@@ -214,6 +215,8 @@ func _spawn_powerup(origin: Vector2, fixed_type: String = "") -> void:
 func _collect_powerup(powerup: Dictionary) -> void:
 	var powerup_type := str(powerup["type"])
 	var is_healing := false
+	if buff_counts.has(powerup_type):
+		buff_counts[powerup_type] = int(buff_counts[powerup_type]) + 1
 	if powerup_type == "b":
 		b_value += 1
 		buff_notice_text = "B 值 +1　%d／3" % b_value
@@ -645,6 +648,7 @@ func _finish(outcome: String) -> void:
 		"bosses": bosses_defeated,
 		"lives": lives,
 		"max_lives": max_lives,
+		"buff_counts": buff_counts.duplicate(true),
 		"background_scroll": background_scroll
 	})
 
