@@ -16,6 +16,7 @@ var sound_levels := {
 	"burst": -6.0,
 	"b_denied": -8.0,
 	"powerup": -8.0,
+	"heal": -6.0,
 	"click": -11.0,
 	"select": -13.0
 }
@@ -31,7 +32,7 @@ func _ready() -> void:
 	music_player.bus = "Master"
 	music_player.volume_db = -19.0
 	add_child(music_player)
-	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst", "b_denied", "powerup", "click", "select"]:
+	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst", "b_denied", "powerup", "heal", "click", "select"]:
 		sounds[kind] = _make_tone(kind)
 
 
@@ -98,6 +99,10 @@ func _make_tone(kind: String) -> AudioStreamWAV:
 			duration = 0.32
 			start_frequency = 620.0
 			end_frequency = 1500.0
+		"heal":
+			duration = 0.38
+			start_frequency = 660.0
+			end_frequency = 1320.0
 		"click":
 			duration = 0.075
 			start_frequency = 440.0
@@ -120,7 +125,7 @@ func _make_tone(kind: String) -> AudioStreamWAV:
 			frequency = float(melody[note_index])
 		elif kind == "burst":
 			frequency = lerpf(start_frequency, end_frequency, progress * progress)
-		elif kind == "powerup":
+		elif kind in ["powerup", "heal"]:
 			frequency = lerpf(start_frequency, end_frequency, progress * progress)
 		var envelope := pow(1.0 - progress, 1.7)
 		var wave := sin(TAU * frequency * time)

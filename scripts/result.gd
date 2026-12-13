@@ -91,11 +91,12 @@ func _draw() -> void:
 	var seconds := int(time_value) % 60
 	var lines := [
 		"模式：%s" % str(mode_names.get(mode, "故事模式")),
-		"難度：%s" % str({"easy": "簡單 ×1", "normal": "普通 ×2", "hard": "困難 ×3", "crazy": "瘋了嗎！ ×4"}.get(str(result_data.get("difficulty", "easy")), "簡單 ×1")),
+		"難度：%s" % str({"easy": "簡單・彈幕 ×1", "normal": "普通・彈幕 ×2", "hard": "困難・彈幕 ×3", "crazy": "瘋了嗎！・彈幕 ×4"}.get(str(result_data.get("difficulty", "easy")), "簡單・彈幕 ×1")),
 		"分數：%d" % int(result_data.get("score", 0)),
 		"時間：%02d:%02d" % [minutes, seconds],
 		"最高關卡：%d" % int(result_data.get("level", 1)),
-		"擊敗 BOSS：%d" % int(result_data.get("bosses", 0))
+		"擊敗 BOSS：%d" % int(result_data.get("bosses", 0)),
+		("生命：∞（生命上限 %d）" % int(result_data.get("max_lives", 3))) if mode == "no_life" else ("剩餘生命：%d/%d" % [int(result_data.get("lives", 0)), int(result_data.get("max_lives", 3))])
 	]
 	if mode in ["versus", "versus_online"]:
 		lines = [

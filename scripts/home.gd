@@ -9,10 +9,10 @@ const MODE_OPTIONS: Array[Dictionary] = [
 	{"id": "versus", "name": "雙人對戰", "detail": "離線同機或網路房間"}
 ]
 const DIFFICULTIES: Array[Dictionary] = [
-	{"id": "easy", "name": "簡單", "detail": "基準難度 ×1"},
-	{"id": "normal", "name": "普通", "detail": "難度係數 ×2"},
-	{"id": "hard", "name": "困難", "detail": "難度係數 ×3"},
-	{"id": "crazy", "name": "瘋了嗎！", "detail": "難度係數 ×4"}
+	{"id": "easy", "name": "簡單", "detail": "彈幕密度 ×1，敵機血量固定"},
+	{"id": "normal", "name": "普通", "detail": "彈幕密度 ×2，敵機血量固定"},
+	{"id": "hard", "name": "困難", "detail": "彈幕密度 ×3，敵機血量固定"},
+	{"id": "crazy", "name": "瘋了嗎！", "detail": "彈幕密度 ×4，敵機血量固定"}
 ]
 
 var page := "title"
@@ -78,7 +78,7 @@ func _draw() -> void:
 	else:
 		_draw_center("選擇故事難度", 185.0, 21, Color("ffd34d"))
 		_draw_card(DIFFICULTIES)
-		_draw_center("故事模式難度係數為 1、2、3、4，敵人數量與耐久依序增加", 510.0, 13, Color("b9cbd8"))
+		_draw_center("故事模式只調整敵方彈幕密度（×1～×4），敵機血量不變", 510.0, 13, Color("b9cbd8"))
 		_draw_center("↑／↓ 選擇　Enter 確認　Esc 返回模式", 540.0, 13, Color("b9cbd8"))
 		_draw_center("資通四勤 121271008 林文皓", 570.0, 14, Color("7f9cb0"))
 	if font == null:

@@ -22,7 +22,8 @@ func _draw() -> void:
 	_center("B：釋放強力直立彈幕　・　B 值冷卻時再按會發出提示音", 228.0, 15, Color("d3e7ef"))
 	_center("黃色扇子：扇形彈幕可疊加　・　護盾：短暫無視攻擊", 295.0, 15, Color("ffd34d"))
 	_center("黃色鞋子：移速提升 1.5 倍；連續拾取提升至 2 倍並延長時間", 330.0, 14, Color("ffd34d"))
-	_center("雙人：P1 WASD／Space／B　｜　P2 方向鍵／2／5", 395.0, 15, Color("a8c7e8"))
+	_center("心心：小兵 10% 機率掉落；受傷時回 1 命，滿血時永久增加 1 點生命上限", 374.0, 13, Color("ff9ab4"))
+	_center("雙人：P1 WASD／Space／B　｜　P2 方向鍵／2／5", 420.0, 15, Color("a8c7e8"))
 	_center("Esc 或 Enter 返回", 505.0, 15, Color("b9cbd8"))
 
 

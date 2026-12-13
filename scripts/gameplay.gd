@@ -6,16 +6,17 @@ signal home_requested
 
 const MODE_NAMES := {"story": "故事模式", "endless": "無盡模式", "no_life": "無欠模式"}
 const DIFFICULTY_NAMES := {"easy": "簡單", "normal": "普通", "hard": "困難", "crazy": "瘋了嗎！"}
+const DIFFICULTY_DENSITIES := {"easy": 1, "normal": 2, "hard": 3, "crazy": 4}
 # 0.5 cm is about 19 logical pixels at 96 DPI. This square is both the real
 # player hitbox and the red in-game hitbox guide.
 const PLAYER_HITBOX_SIZE := Vector2(19.0, 19.0)
 
 var mode := "story"
 var difficulty := "easy"
-var difficulty_index := 0
 var intro_time := 3.0
 var score := 0
 var lives := 3
+var max_lives := 3
 var b_value := 0
 var burst_charges := 0
 var burst_cooldown_time := 0.0
@@ -59,16 +60,10 @@ var background_scroll := 0.0
 func configure(selected_mode: String, selected_difficulty: String = "easy") -> void:
 	mode = selected_mode
 	difficulty = selected_difficulty
-	difficulty_index = ["easy", "normal", "hard", "crazy"].find(difficulty)
-	if difficulty_index < 0:
-		difficulty_index = 0
 
 
-func _difficulty_multiplier() -> int:
-	# Story mode now scales in four straightforward steps instead of 1, 2, 4, 8.
-	if mode == "story":
-		return difficulty_index + 1
-	return int(pow(2.0, float(difficulty_index)))
+func _bullet_density() -> int:
+	return int(DIFFICULTY_DENSITIES.get(difficulty, 1))
 
 
 func _ready() -> void:
@@ -80,7 +75,7 @@ func _ready() -> void:
 
 
 func _begin_level() -> void:
-	spawn_remaining = mini((6 + level * 2) * _difficulty_multiplier(), 64)
+	spawn_remaining = mini(6 + level * 2, 64)
 	spawn_timer = 0.8
 	clear_timer = -1.0
 	waiting_for_boss = _is_boss_level(level)
@@ -103,23 +98,23 @@ func _spawn_enemy() -> void:
 	var is_elite := randf() < 0.30
 	var spawn_x := randf_range(42.0, maxf(43.0, size.x - 42.0))
 	var base_speed := 52.0 + float(level - 1) * 4.0
-	var enemy_hp := (10 if is_elite else 2) * _difficulty_multiplier()
+	var enemy_hp := 10 if is_elite else 2
 	enemies.append({
 		"x": spawn_x,
 		"y": 125.0,
-		"speed": base_speed + randf_range(0.0, 22.0) + float(difficulty_index) * 14.0,
+		"speed": base_speed + randf_range(0.0, 22.0),
 		"kind": kind,
 		"hp": enemy_hp,
 		"max_hp": enemy_hp,
 		"elite": is_elite,
 		"phase": randf_range(0.0, TAU),
-		"shot_timer": (randf_range(1.0, 1.8) if is_elite else randf_range(1.5, 3.0)) / (1.0 + float(difficulty_index) * 0.22)
+		"shot_timer": randf_range(1.0, 1.8) if is_elite else randf_range(1.5, 3.0)
 	})
 
 
 func _spawn_boss() -> void:
 	boss_active = true
-	var hp := (46 + level * 4) * _difficulty_multiplier()
+	var hp := 46 + level * 4
 	boss = {
 		"x": size.x * 0.5,
 		"y": 165.0,
@@ -218,6 +213,7 @@ func _spawn_powerup(origin: Vector2, fixed_type: String = "") -> void:
 
 func _collect_powerup(powerup: Dictionary) -> void:
 	var powerup_type := str(powerup["type"])
+	var is_healing := false
 	if powerup_type == "b":
 		b_value += 1
 		buff_notice_text = "B 值 +1　%d／3" % b_value
@@ -237,13 +233,24 @@ func _collect_powerup(powerup: Dictionary) -> void:
 		shield_buff_time = minf(15.0, shield_buff_time + 3.0)
 		buff_notice_text = "無敵防護　%.0f 秒" % shield_buff_time
 		_add_effect(Vector2(player_x, player_y - 38.0), "無視攻擊　%.0f 秒" % shield_buff_time, Color("76b5ff"))
+	elif powerup_type == "heart":
+		is_healing = true
+		if lives < max_lives:
+			lives = mini(max_lives, lives + 1)
+			buff_notice_text = "生命恢復　%d／%d" % [lives, max_lives]
+			_add_effect(Vector2(player_x, player_y - 38.0), "生命 +1　%d／%d" % [lives, max_lives], Color("ff8eae"))
+		else:
+			max_lives += 1
+			lives += 1
+			buff_notice_text = "永久生命上限 +1　%d／%d" % [lives, max_lives]
+			_add_effect(Vector2(player_x, player_y - 38.0), "生命上限永久 +1！　%d／%d" % [lives, max_lives], Color("ffd34d"))
 	else:
 		speed_buff_level = mini(2, speed_buff_level + 1)
 		speed_buff_time += 5.0
 		buff_notice_text = "移速提升 %.1f 倍　%.1f 秒" % [1.5 if speed_buff_level == 1 else 2.0, speed_buff_time]
 		_add_effect(Vector2(player_x, player_y - 38.0), "移速 ×%.1f！" % (1.5 if speed_buff_level == 1 else 2.0), Color("ffd34d"))
 	buff_notice_time = 2.0
-	AudioManager.play_sfx("powerup")
+	AudioManager.play_sfx("heal" if is_healing else "powerup")
 
 
 func _update_powerups(delta: float) -> void:
@@ -331,7 +338,7 @@ func _update_player(delta: float) -> void:
 
 
 func _spawn_interval() -> float:
-	return maxf(0.36, (1.16 - float(level - 1) * 0.045) / (1.0 + float(difficulty_index) * 0.14))
+	return maxf(0.36, 1.16 - float(level - 1) * 0.045)
 
 
 func _update_spawning(delta: float) -> void:
@@ -396,9 +403,14 @@ func _update_enemies(delta: float) -> void:
 		enemy["y"] = float(enemy["y"]) + float(enemy["speed"]) * delta
 		enemy["shot_timer"] = float(enemy["shot_timer"]) - delta
 		if float(enemy["shot_timer"]) <= 0.0 and float(enemy["y"]) > 145.0:
-			var toward_player := (Vector2(player_x, player_y) - Vector2(float(enemy["x"]), float(enemy["y"]))).normalized()
-			_spawn_enemy_bullet(Vector2(float(enemy["x"]), float(enemy["y"]) + 10.0), toward_player * (115.0 + float(level) * 2.0 + float(difficulty_index) * 24.0))
-			enemy["shot_timer"] = maxf(0.55, (randf_range(2.8, 3.8) - float(level) * 0.045) / (1.0 + float(difficulty_index) * 0.16))
+			var origin := Vector2(float(enemy["x"]), float(enemy["y"]) + 10.0)
+			var toward_player := (Vector2(player_x, player_y) - origin).normalized()
+			var density := _bullet_density()
+			var fan_width := 0.07 + float(density - 1) * 0.045
+			for shot_index in range(density):
+				var fan_ratio := 0.0 if density == 1 else lerpf(-1.0, 1.0, float(shot_index) / float(density - 1))
+				_spawn_enemy_bullet(origin, toward_player.rotated(fan_ratio * fan_width) * (115.0 + float(level) * 2.0))
+			enemy["shot_timer"] = maxf(0.55, randf_range(2.8, 3.8) - float(level) * 0.045)
 		if float(enemy["y"]) > size.y - 80.0:
 			enemies.remove_at(i)
 		else:
@@ -475,26 +487,33 @@ func _update_boss(delta: float) -> void:
 	if float(boss["shot_timer"]) <= 0.0:
 		var origin := Vector2(float(boss["x"]), float(boss["y"]) + 28.0)
 		var direction := (Vector2(player_x, player_y) - origin).normalized()
-		var speed := 145.0 + float(level) * 2.5 + float(difficulty_index) * 30.0
+		var speed := 145.0 + float(level) * 2.5
 		var angle_pattern := [-0.25, 0.0, 0.25]
 		if float(boss["hp"]) / float(boss["max_hp"]) < 0.5:
 			angle_pattern = [-0.42, -0.21, 0.0, 0.21, 0.42]
-		for angle in angle_pattern:
-			_spawn_enemy_bullet(origin, direction.rotated(float(angle)) * speed)
-		boss["shot_timer"] = maxf(0.28, 0.95 - float(level) * 0.02 - float(difficulty_index) * 0.1)
+		var density := _bullet_density()
+		var bullet_count := angle_pattern.size() * density
+		for shot_index in range(bullet_count):
+			var angle := lerpf(float(angle_pattern[0]), float(angle_pattern[angle_pattern.size() - 1]), float(shot_index) / float(maxi(1, bullet_count - 1)))
+			_spawn_enemy_bullet(origin, direction.rotated(angle) * speed)
+		boss["shot_timer"] = maxf(0.28, 0.95 - float(level) * 0.02)
 
 
 func _boss_dash_attack(origin: Vector2, dash_kind: String) -> void:
 	_add_effect(origin, "GLITCH 衝刺攻擊！", Color("ff7189"))
-	var speed := 190.0 + float(difficulty_index) * 18.0
+	var speed := 190.0
+	var density := _bullet_density()
 	if dash_kind == "below":
-		for i in range(8):
-			var angle := TAU * float(i) / 8.0
+		var bullet_count := 8 * density
+		for i in range(bullet_count):
+			var angle := TAU * float(i) / float(bullet_count)
 			_spawn_enemy_bullet(origin, Vector2(cos(angle), sin(angle)) * speed)
 	else:
 		var direction := (Vector2(player_x, player_y) - origin).normalized()
-		for angle in [-0.34, -0.17, 0.0, 0.17, 0.34]:
-			_spawn_enemy_bullet(origin, direction.rotated(float(angle)) * speed)
+		var bullet_count := 5 * density
+		for i in range(bullet_count):
+			var angle := lerpf(-0.34, 0.34, float(i) / float(maxi(1, bullet_count - 1)))
+			_spawn_enemy_bullet(origin, direction.rotated(angle) * speed)
 
 
 func _player_hitbox_rect() -> Rect2:
@@ -531,9 +550,13 @@ func _update_collisions() -> void:
 						_spawn_powerup(enemy_pos + Vector2(0.0, 16.0), "b")
 						_add_effect(enemy_pos, "+5　掉落 2 個隨機 BUFF ＋ B 值", Color("8af8ff"))
 					else:
+						if randf() < 0.10:
+							_spawn_powerup(enemy_pos, "heart")
+							_add_effect(enemy_pos, "+5　心心掉落！", Color("ff8eae"))
+						else:
+							_add_effect(enemy_pos, "+5", Color("ffca68"))
 						if randf() < 0.19:
 							_spawn_powerup(enemy_pos)
-						_add_effect(enemy_pos, "+5", Color("ffca68"))
 					AudioManager.play_sfx("destroy")
 					enemies.remove_at(ei)
 				else:
@@ -620,6 +643,8 @@ func _finish(outcome: String) -> void:
 		"elapsed": elapsed,
 		"level": level,
 		"bosses": bosses_defeated,
+		"lives": lives,
+		"max_lives": max_lives,
 		"background_scroll": background_scroll
 	})
 
@@ -695,6 +720,11 @@ func _draw_buff_icon(center: Vector2, kind: String) -> void:
 		var points := PackedVector2Array([center + Vector2(0, -10), center + Vector2(9, -6), center + Vector2(7, 4), center + Vector2(0, 10), center + Vector2(-7, 4), center + Vector2(-9, -6)])
 		draw_colored_polygon(points, Color(0.27, 0.61, 1.0, 0.45))
 		draw_polyline(points, Color("9bceff"), 2.0, true)
+	elif kind == "heart":
+		var heart_color := Color("ff6288")
+		draw_circle(center + Vector2(-4.0, -3.0), 5.5, heart_color)
+		draw_circle(center + Vector2(4.0, -3.0), 5.5, heart_color)
+		draw_colored_polygon(PackedVector2Array([center + Vector2(-9.0, -1.0), center + Vector2(9.0, -1.0), center + Vector2(0.0, 9.0)]), heart_color)
 	else:
 		var shoe := PackedVector2Array([center + Vector2(-6, -9), center + Vector2(1, -9), center + Vector2(3, -2), center + Vector2(9, 2), center + Vector2(9, 7), center + Vector2(-8, 7), center + Vector2(-8, 3), center + Vector2(-4, 1)])
 		draw_colored_polygon(shoe, Color("ffd34d"))
@@ -723,11 +753,11 @@ func _draw() -> void:
 	if font != null:
 		draw_string(font, Vector2(25, 43), "分數 %06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("edf5ff"))
 		draw_string(font, Vector2(25, 75), "時間 %02d:%02d" % [minutes, seconds], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b4c9e4"))
-		var life_label := "生命 ∞" if mode == "no_life" else "生命 %d" % lives
+		var life_label := "生命 ∞" if mode == "no_life" else "生命 %d/%d" % [lives, max_lives]
 		var b_color := Color("ffd34d") if burst_charges > 0 or b_value > 0 else Color("a9bed8")
 		draw_string(font, Vector2(size.x * 0.38, 43), "B %d/3" % b_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, b_color)
 		draw_string(font, Vector2(size.x * 0.55, 43), life_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd34d"))
-		draw_string(font, Vector2(size.x * 0.38, 75), "%s・%s　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), str(DIFFICULTY_NAMES.get(difficulty, "簡單")), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("b4c9e4"))
+		draw_string(font, Vector2(size.x * 0.38, 75), "%s・%s（彈幕 ×%d）　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), str(DIFFICULTY_NAMES.get(difficulty, "簡單")), _bullet_density(), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("b4c9e4"))
 		var buff_line := "道具：扇形可疊加（每次 +2 條）　／　護盾每次 +3 秒"
 		if spread_buff_time > 0.0 or shield_buff_time > 0.0 or speed_buff_time > 0.0:
 			buff_line = "強化中："
@@ -769,7 +799,7 @@ func _draw() -> void:
 	for powerup in powerups:
 		var item_pos := Vector2(float(powerup["x"]), float(powerup["y"]))
 		var powerup_type := str(powerup["type"])
-		var item_color := Color("ffd34d") if powerup_type in ["fan", "speed"] else (Color("8af8ff") if powerup_type == "b" else Color("72afff"))
+		var item_color := Color("ff7189") if powerup_type == "heart" else (Color("ffd34d") if powerup_type in ["fan", "speed"] else (Color("8af8ff") if powerup_type == "b" else Color("72afff")))
 		draw_circle(item_pos, 17.0 + sin(float(powerup["phase"])) * 2.0, Color(item_color.r, item_color.g, item_color.b, 0.2))
 		draw_circle(item_pos, 12.0, Color("10294a"))
 		draw_circle(item_pos, 12.0, item_color, false, 2.5)
@@ -884,6 +914,7 @@ func _draw() -> void:
 		_center_text("方向鍵／WASD：全方向移動", intro_panel.position.y + 82.0, 16, Color("e5fbff"))
 		_center_text("空白鍵：射擊　B：釋放 B 值", intro_panel.position.y + 111.0, 16, Color("e5fbff"))
 		_center_text("閃避敵方攻擊並打倒 GLITCH！", intro_panel.position.y + 144.0, 15, Color("b9cbd8"))
+		_center_text("♥ 心心：小兵 10% 掉落；滿血時永久 +1 生命上限", intro_panel.position.y + 169.0, 13, Color("ff9ab4"))
 		_center_text("%.1f 秒後開始　・　按 Enter 立即開始" % intro_time, intro_panel.end.y - 17.0, 13, Color("ffd34d"))
 
 
