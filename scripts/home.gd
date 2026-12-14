@@ -60,7 +60,6 @@ func _draw() -> void:
 		draw_line(Vector2(32.0, y), Vector2(size.x - 32.0, y), Color(0.16, 0.4, 0.78, 0.17), 1.0)
 	_draw_center("除錯小英雄", 118.0, 46, Color("e5fbff"))
 	_draw_center("STG  •  DEADLINE DEBUG RUN", 153.0, 15, Color("ffd34d"))
-	var font := get_theme_default_font()
 	if page == "title":
 		_draw_center("作業明天就要交，清除湧來的錯誤訊息！", 218.0, 19, Color("b5c9db"))
 		var button := Rect2(240.0, 285.0, 320.0, 66.0)
@@ -81,8 +80,6 @@ func _draw() -> void:
 		_draw_center("故事模式只調整敵方彈幕密度（×1～×4），敵機血量不變", 510.0, 13, Color("b9cbd8"))
 		_draw_center("↑／↓ 選擇　Enter 確認　Esc 返回模式", 540.0, 13, Color("b9cbd8"))
 		_draw_center("資通四勤 121271008 林文皓", 570.0, 14, Color("7f9cb0"))
-	if font == null:
-		return
 
 
 func _activate() -> void:
