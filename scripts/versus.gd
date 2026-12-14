@@ -27,6 +27,7 @@ var network_status := ""
 var network_connected := false
 var network_loading_time := 0.0
 var network_sync_timer := 0.0
+var copied_notice_time := 0.0
 var remote_input: Dictionary = {"left": false, "right": false, "up": false, "down": false, "fire": false, "burst": false}
 var peer_script_requested := false
 var peer_started := false
@@ -52,6 +53,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	star_time += delta
+	copied_notice_time = maxf(0.0, copied_notice_time - delta)
 	if network_mode:
 		if peer_started:
 			_poll_online_connection()
@@ -622,6 +624,14 @@ func _finish_versus() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if network_mode and network_role == "host" and not network_connected and _room_copy_rect().has_point(event.position):
+			DisplayServer.clipboard_set(room_code)
+			copied_notice_time = 2.0
+			AudioManager.play_sfx("click")
+			get_viewport().set_input_as_handled()
+			queue_redraw()
+		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	# A pending network connection keeps the intro overlay active, so handle
@@ -682,6 +692,10 @@ func _center_text(text: String, y: float, font_size: int, color: Color) -> void:
 	draw_string(font, Vector2((size.x - width) * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
+func _room_copy_rect() -> Rect2:
+	return Rect2(size.x * 0.69, size.y * 0.525, size.x * 0.19, size.y * 0.07)
+
+
 func _draw_buff_icon(center: Vector2, kind: String) -> void:
 	if kind == "fan":
 		var pivot := center + Vector2(0.0, 4.0)
@@ -708,26 +722,39 @@ func _draw_player(index: int, player: Dictionary) -> void:
 	if float(player["shield_time"]) > 0.0:
 		draw_circle(center, 32.0, Color(color.r, color.g, color.b, 0.13))
 		draw_circle(center, 32.0, color, false, 2.0)
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -23), center + Vector2(-21, 16), center + Vector2(0, 9), center + Vector2(21, 16)]), color)
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -14), center + Vector2(-6, 3), center + Vector2(6, 3)]), Color("eff6ff"))
-	draw_line(center + Vector2(-11, 12), center + Vector2(-16, 22), Color("ffd34d"), 2.5)
-	draw_line(center + Vector2(11, 12), center + Vector2(16, 22), Color("ffd34d"), 2.5)
+	draw_circle(center, 26.0, Color(color.r, color.g, color.b, 0.12))
+	var ship := PackedVector2Array([center + Vector2(0, -26), center + Vector2(-10, -8), center + Vector2(-26, 12), center + Vector2(-20, 21), center + Vector2(-5, 14), center + Vector2(0, 20), center + Vector2(5, 14), center + Vector2(20, 21), center + Vector2(26, 12), center + Vector2(10, -8)])
+	draw_colored_polygon(ship, color)
+	var ship_outline := ship.duplicate()
+	ship_outline.append(ship[0])
+	draw_polyline(ship_outline, Color("f1d29c"), 1.2, true)
+	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -15), center + Vector2(-6, 4), center + Vector2(6, 4)]), Color("fff0da"))
+	draw_colored_polygon(PackedVector2Array([center + Vector2(-21, 16), center + Vector2(-9, 17), center + Vector2(-5, 23), center + Vector2(-17, 22)]), Color("d95b72"))
+	draw_colored_polygon(PackedVector2Array([center + Vector2(21, 16), center + Vector2(9, 17), center + Vector2(5, 23), center + Vector2(17, 22)]), Color("d95b72"))
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("100d22"))
+	var backdrops := [Color("17102f"), Color("1b1537"), Color("11182f"), Color("0b1428")]
+	for band in range(backdrops.size()):
+		var band_height := size.y / float(backdrops.size())
+		draw_rect(Rect2(0.0, float(band) * band_height, size.x, band_height + 1.0), backdrops[band])
+	draw_circle(Vector2(size.x * 0.86, size.y * 0.40), 58.0, Color(0.91, 0.72, 0.67, 0.09))
 	for i in range(70):
 		var x := fmod(float(i * 67 + 29), size.x)
 		var speed := 35.0 + float(i % 6) * 13.0 + elapsed * 0.06
 		var y := fmod(float(i * 131 + 23) + star_time * speed, size.y)
-		var color := Color("ffd34d") if i % 15 == 0 else Color("5488bd")
+		var color := Color("f0c36d") if i % 15 == 0 else Color("8997cd")
 		draw_line(Vector2(x, y - 5.0), Vector2(x, y), Color(color.r, color.g, color.b, 0.7), 1.2)
+	for i in range(17):
+		var petal_pos := Vector2(fmod(float(i * 89 + 43), size.x), fmod(float(i * 151 + 71) + star_time * 11.0, size.y))
+		draw_colored_polygon(PackedVector2Array([petal_pos + Vector2(0, -3), petal_pos + Vector2(3, 0), petal_pos + Vector2(0, 3), petal_pos + Vector2(-3, 0)]), Color(0.95, 0.46, 0.63, 0.65))
 	var split_x := size.x * 0.5
-	draw_rect(Rect2(Vector2.ZERO, Vector2(split_x, size.y)), Color(0.04, 0.14, 0.29, 0.24))
-	draw_rect(Rect2(Vector2(split_x, 0.0), Vector2(split_x, size.y)), Color(0.24, 0.17, 0.04, 0.12))
-	draw_line(Vector2(split_x, 118.0), Vector2(split_x, size.y - 12.0), Color("ffd34d"), 2.0)
-	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("0b1d39"))
-	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("3c67a0"), false, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(split_x, size.y)), Color(0.24, 0.12, 0.29, 0.16))
+	draw_rect(Rect2(Vector2(split_x, 0.0), Vector2(split_x, size.y)), Color(0.29, 0.18, 0.10, 0.12))
+	draw_line(Vector2(split_x, 118.0), Vector2(split_x, size.y - 12.0), Color("d8a85e"), 2.0)
+	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("1a142f"))
+	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("9b786c"), false, 1.0)
 	var font := get_theme_default_font()
 	if font != null:
 		var p1: Dictionary = players[0]
@@ -758,8 +785,18 @@ func _draw() -> void:
 		_center_text("網路雙人連線", size.y * 0.43, 22, Color("e8fbff"))
 		_center_text(network_status, size.y * 0.49, 13, Color("ffd34d"))
 		if network_role == "host":
-			_center_text("房間號　%s" % room_code, size.y * 0.55, 22, Color("fff0b3"))
+			if font != null:
+				draw_string(font, Vector2(size.x * 0.28, size.y * 0.55), "房間號　%s" % room_code, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("fff0b3"))
+			var copy_rect := _room_copy_rect()
+			draw_rect(copy_rect, Color("2878e6"))
+			draw_rect(copy_rect, Color("ffd34d"), false, 1.5)
+			var copy_label := "已複製！" if copied_notice_time > 0.0 else "複製房號"
+			var copy_width := font.get_string_size(copy_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x if font != null else 0.0
+			if font != null:
+				draw_string(font, Vector2(copy_rect.position.x + (copy_rect.size.x - copy_width) * 0.5, copy_rect.position.y + 23.0), copy_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("fff0da"))
 		_center_text("Esc 返回房間選單", size.y * 0.60, 11, Color("9bb4d0"))
+		if copied_notice_time > 0.0:
+			_center_text("房間號已複製到剪貼簿", size.y * 0.635, 12, Color("ffd34d"))
 		return
 
 	for index in range(2):
@@ -785,11 +822,12 @@ func _draw() -> void:
 	for enemy in enemies:
 		var center := Vector2(float(enemy["x"]), float(enemy["y"]))
 		var radius := 23.0 if bool(enemy["elite"]) else 17.0
-		var color := Color("ffd34d") if bool(enemy["elite"]) else Color("d86af5")
-		draw_rect(Rect2(center.x - radius, center.y - radius * 0.72, radius * 2.0, radius * 1.44), Color("14263b"))
-		draw_rect(Rect2(center.x - radius, center.y - radius * 0.72, radius * 2.0, radius * 1.44), color, false, 2.0)
-		draw_circle(center + Vector2(-6.0, 2.0), 2.5, color)
-		draw_circle(center + Vector2(6.0, 2.0), 2.5, color)
+		var color := Color("f0c36d") if bool(enemy["elite"]) else Color("c27ad9")
+		var shard := PackedVector2Array([center + Vector2(0, -radius), center + Vector2(radius, 0), center + Vector2(0, radius), center + Vector2(-radius, 0)])
+		draw_colored_polygon(shard, Color("25182f"))
+		draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2], shard[3], shard[0]]), color, 2.0, true)
+		draw_circle(center + Vector2(-6.0, 2.0), 2.5, Color("ffe6c2"))
+		draw_circle(center + Vector2(6.0, 2.0), 2.5, Color("ffe6c2"))
 		if bool(enemy["elite"]) or int(enemy["hp"]) < int(enemy["max_hp"]):
 			var bar := Rect2(center.x - radius, center.y - radius - 8.0, radius * 2.0, 3.0)
 			draw_rect(bar, Color("422d41"))

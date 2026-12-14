@@ -314,13 +314,13 @@ func _update_player(delta: float) -> void:
 	player_invulnerable = maxf(0.0, player_invulnerable - delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	var direction := Vector2.ZERO
-	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
+	if Input.is_key_pressed(GameSettings.get_key("move_left")):
 		direction.x -= 1.0
-	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
+	if Input.is_key_pressed(GameSettings.get_key("move_right")):
 		direction.x += 1.0
-	if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W):
+	if Input.is_key_pressed(GameSettings.get_key("move_up")):
 		direction.y -= 1.0
-	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
+	if Input.is_key_pressed(GameSettings.get_key("move_down")):
 		direction.y += 1.0
 	if direction != Vector2.ZERO:
 		var speed_multiplier := 1.0 if speed_buff_level == 0 else (1.5 if speed_buff_level == 1 else 2.0)
@@ -333,11 +333,11 @@ func _update_player(delta: float) -> void:
 	var top_play_y := 195.0 if boss_active else 160.0
 	player_y = clampf(player_y, top_play_y, size.y - 34.0)
 
-	var firing := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
+	var firing := Input.is_key_pressed(GameSettings.get_key("fire"))
 	if firing and shot_cooldown <= 0.0:
 		_spawn_player_bullet()
 		shot_cooldown = 0.19
-	var burst_pressed := Input.is_key_pressed(KEY_B)
+	var burst_pressed := Input.is_key_pressed(GameSettings.get_key("burst"))
 	if burst_pressed and not burst_press_latched:
 		_activate_burst()
 	burst_press_latched = burst_pressed
@@ -739,32 +739,51 @@ func _draw_buff_icon(center: Vector2, kind: String) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("100d22"))
+	# Twilight gradients, drifting sakura and shrine silhouettes give the danmaku
+	# field a hand-crafted, late-90s Japanese arcade mood without external art.
+	var bands := [Color("17102f"), Color("1b1537"), Color("11182f"), Color("0b1428")]
+	for band in range(bands.size()):
+		var band_height := size.y / float(bands.size())
+		draw_rect(Rect2(0.0, float(band) * band_height, size.x, band_height + 1.0), bands[band])
+	var moon := Vector2(size.x * 0.82, size.y * 0.31)
+	draw_circle(moon, 61.0, Color(0.9, 0.71, 0.67, 0.09))
+	draw_circle(moon, 46.0, Color(0.88, 0.75, 0.72, 0.12))
+	var gate_y := size.y * 0.62
+	draw_rect(Rect2(size.x * 0.68, gate_y, size.x * 0.025, size.y * 0.21), Color(0.58, 0.21, 0.35, 0.15))
+	draw_rect(Rect2(size.x * 0.91, gate_y, size.x * 0.025, size.y * 0.21), Color(0.58, 0.21, 0.35, 0.15))
+	draw_rect(Rect2(size.x * 0.65, gate_y, size.x * 0.31, 5.0), Color(0.85, 0.43, 0.47, 0.25))
+	draw_rect(Rect2(size.x * 0.67, gate_y - 8.0, size.x * 0.27, 4.0), Color(0.92, 0.73, 0.43, 0.32))
 	# Repeating downward star trails make the ship feel like it is rushing forward.
-	# This procedural loop is built into Godot so the Web export needs no GIF decoder.
 	for i in range(68):
 		var x := fmod(float(i * 79 + 33), size.x)
 		var speed := 34.0 + float(i % 6) * 15.0
 		var y := fmod(float(i * 137 + 17) + background_scroll * (speed / 100.0), size.y)
 		var trail := 3.0 + float(i % 5) * 2.5
-		var tint := Color("ffd34d") if i % 13 == 0 else Color("5d9fe2")
+		var tint := Color("f2c66d") if i % 13 == 0 else Color("8997cd")
 		draw_line(Vector2(x, y - trail), Vector2(x, y), Color(tint.r, tint.g, tint.b, 0.68), 1.0 if i % 4 else 1.5)
+	for i in range(19):
+		var x := fmod(float(i * 83 + 41), size.x)
+		var y := fmod(float(i * 127 + 53) + background_scroll * 0.34, size.y)
+		var petal := Vector2(x, y)
+		var petal_shape := PackedVector2Array([petal + Vector2(0, -4), petal + Vector2(3, 0), petal + Vector2(0, 4), petal + Vector2(-3, 0)])
+		draw_colored_polygon(petal_shape, Color(0.96, 0.46, 0.64, 0.63))
 	for y in range(145, int(size.y), 110):
-		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.15, 0.38, 0.72, 0.18), 1.0)
+		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.58, 0.32, 0.59, 0.19), 1.0)
 
-	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("0b1d39"))
-	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("3c67a0"), false, 1.0)
+	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("1a142f"))
+	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("a17b6b"), false, 1.0)
 	var font := get_theme_default_font()
 	var minutes := int(floor(elapsed / 60.0))
 	var seconds := int(elapsed) % 60
 	if font != null:
-		draw_string(font, Vector2(25, 43), "分數 %06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("edf5ff"))
-		draw_string(font, Vector2(25, 75), "時間 %02d:%02d" % [minutes, seconds], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("b4c9e4"))
+		draw_string(font, Vector2(25, 43), "分數 %06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("fff0da"))
+		draw_string(font, Vector2(25, 75), "時間 %02d:%02d" % [minutes, seconds], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("d1c1d0"))
 		var life_label := "生命 ∞" if mode == "no_life" else "生命 %d/%d" % [lives, max_lives]
-		var b_color := Color("ffd34d") if burst_charges > 0 or b_value > 0 else Color("a9bed8")
+		var b_color := Color("f0c36d") if burst_charges > 0 or b_value > 0 else Color("b3a9c5")
 		draw_string(font, Vector2(size.x * 0.38, 43), "B %d/3" % b_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, b_color)
-		draw_string(font, Vector2(size.x * 0.55, 43), life_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd34d"))
-		draw_string(font, Vector2(size.x * 0.38, 75), "%s・%s（彈幕 ×%d）　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), str(DIFFICULTY_NAMES.get(difficulty, "簡單")), _bullet_density(), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("b4c9e4"))
+		draw_string(font, Vector2(size.x * 0.55, 43), life_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("f0c36d"))
+		draw_string(font, Vector2(size.x * 0.38, 75), "%s・%s（彈幕 ×%d）　關卡 %02d" % [str(MODE_NAMES.get(mode, "故事模式")), str(DIFFICULTY_NAMES.get(difficulty, "簡單")), _bullet_density(), level], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("d1c1d0"))
 		var buff_line := "道具：扇形可疊加（每次 +2 條）　／　護盾每次 +3 秒"
 		if spread_buff_time > 0.0 or shield_buff_time > 0.0 or speed_buff_time > 0.0:
 			buff_line = "強化中："
@@ -818,12 +837,13 @@ func _draw() -> void:
 		var is_elite := bool(enemy.get("elite", false))
 		var half_width := 27.0 if is_elite else 19.0
 		var half_height := 21.0 if is_elite else 15.0
-		var color := Color("ffd15e") if is_elite else (Color("b966ff") if int(enemy["kind"]) == 0 else (Color("ff8c5e") if int(enemy["kind"]) == 1 else Color("e04e89")))
-		draw_rect(Rect2(enemy_pos.x - half_width, enemy_pos.y - half_height, half_width * 2.0, half_height * 2.0), Color("14263b"))
-		draw_rect(Rect2(enemy_pos.x - half_width, enemy_pos.y - half_height, half_width * 2.0, half_height * 2.0), color, false, 2.5 if is_elite else 2.0)
+		var color := Color("f0c36d") if is_elite else (Color("bb75df") if int(enemy["kind"]) == 0 else (Color("ef785f") if int(enemy["kind"]) == 1 else Color("db648d")))
+		var shell := PackedVector2Array([enemy_pos + Vector2(0, -half_height), enemy_pos + Vector2(half_width, -3), enemy_pos + Vector2(half_width * 0.64, half_height), enemy_pos + Vector2(0, half_height * 0.66), enemy_pos + Vector2(-half_width * 0.64, half_height), enemy_pos + Vector2(-half_width, -3)])
+		draw_colored_polygon(shell, Color("22192e"))
+		draw_polyline(PackedVector2Array([shell[0], shell[1], shell[2], shell[3], shell[4], shell[5], shell[0]]), color, 2.5 if is_elite else 1.8, true)
 		draw_line(enemy_pos + Vector2(-half_width * 0.52, -4), enemy_pos + Vector2(half_width * 0.52, -4), color, 2.0)
-		draw_circle(enemy_pos + Vector2(-7, 5), 3.0 if is_elite else 2.5, color)
-		draw_circle(enemy_pos + Vector2(7, 5), 3.0 if is_elite else 2.5, color)
+		draw_circle(enemy_pos + Vector2(-7, 5), 3.0 if is_elite else 2.5, Color("ffe6c2"))
+		draw_circle(enemy_pos + Vector2(7, 5), 3.0 if is_elite else 2.5, Color("ffe6c2"))
 		if is_elite or int(enemy["hp"]) < int(enemy.get("max_hp", 2)):
 			var bar_width := 43.0 if is_elite else 28.0
 			var bar_x := enemy_pos.x - bar_width * 0.5
@@ -835,9 +855,9 @@ func _draw() -> void:
 
 	if boss_active:
 		var boss_pos := Vector2(float(boss["x"]), float(boss["y"]))
-		draw_rect(Rect2(boss_pos.x - 66, boss_pos.y - 38, 132, 76), Color("10264a"))
-		draw_rect(Rect2(boss_pos.x - 66, boss_pos.y - 38, 132, 76), Color("ffd34d"), false, 3.0)
-		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("1b3a68"))
+		draw_colored_polygon(PackedVector2Array([boss_pos + Vector2(0, -49), boss_pos + Vector2(58, -16), boss_pos + Vector2(46, 38), boss_pos + Vector2(0, 51), boss_pos + Vector2(-46, 38), boss_pos + Vector2(-58, -16)]), Color("30172f"))
+		draw_arc(boss_pos, 56.0, PI * 0.11, PI * 0.89, 28, Color("f0c36d"), 2.5)
+		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("432048"))
 		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("4b9cff"))
 		draw_circle(boss_pos + Vector2(-28, 12), 6, Color("ffd34d"))
 		draw_circle(boss_pos + Vector2(28, 12), 6, Color("ffd34d"))
@@ -857,10 +877,12 @@ func _draw() -> void:
 		draw_circle(shield_center, 31.0, Color("72afff"), false, 1.0)
 	if (player_invulnerable <= 0.0 and shield_buff_time <= 0.0) or int(elapsed * 12.0) % 2 == 0:
 		var center := Vector2(player_x, player_y)
-		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -25), center + Vector2(-23, 18), center + Vector2(0, 10), center + Vector2(23, 18)]), Color("4b9cff"))
-		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -15), center + Vector2(-7, 4), center + Vector2(7, 4)]), Color("e8f2ff"))
-		draw_line(center + Vector2(-12, 14), center + Vector2(-18, 25), Color("ffd34d"), 3.0)
-		draw_line(center + Vector2(12, 14), center + Vector2(18, 25), Color("ffd34d"), 3.0)
+		draw_circle(center, 27.0, Color(0.62, 0.43, 0.86, 0.12))
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -27), center + Vector2(-10, -8), center + Vector2(-28, 12), center + Vector2(-21, 21), center + Vector2(-5, 14), center + Vector2(0, 20), center + Vector2(5, 14), center + Vector2(21, 21), center + Vector2(28, 12), center + Vector2(10, -8)]), Color("6589d5"))
+		draw_polyline(PackedVector2Array([center + Vector2(0, -27), center + Vector2(-10, -8), center + Vector2(-28, 12), center + Vector2(-21, 21), center + Vector2(-5, 14), center + Vector2(0, 20), center + Vector2(5, 14), center + Vector2(21, 21), center + Vector2(28, 12), center + Vector2(10, -8), center + Vector2(0, -27)]), Color("eacb92"), 1.2, true)
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -16), center + Vector2(-6, 3), center + Vector2(6, 3)]), Color("fff0da"))
+		draw_colored_polygon(PackedVector2Array([center + Vector2(-22, 16), center + Vector2(-10, 17), center + Vector2(-5, 23), center + Vector2(-17, 22)]), Color("d95b72"))
+		draw_colored_polygon(PackedVector2Array([center + Vector2(22, 16), center + Vector2(10, 17), center + Vector2(5, 23), center + Vector2(17, 22)]), Color("d95b72"))
 	var hitbox_rect := _player_hitbox_rect()
 	draw_rect(hitbox_rect, Color(1.0, 0.16, 0.24, 0.26))
 	draw_rect(hitbox_rect, Color("ff304f"), false, 1.5)
@@ -910,7 +932,7 @@ func _draw() -> void:
 			draw_rect(option, Color("2878e6") if i == pause_selection else Color("18273d"))
 			draw_rect(option, Color("ffd34d") if i == pause_selection else Color("47627a"), false, 2.0 if i == pause_selection else 1.0)
 			_center_text(pause_labels[i], option.position.y + 31.0, 17, Color("fff6dc"))
-		_center_text("↑／↓ 選擇　Enter 確認　Esc 繼續", panel.end.y - 14.0, 11, Color("a8bfd7"))
+		_center_text("↑／↓ 選擇　Enter 確認　Esc 繼續", panel.end.y - 14.0, 11, Color("c1b2ca"))
 
 	if intro_time > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.04, 0.08, 0.78))
@@ -918,8 +940,8 @@ func _draw() -> void:
 		draw_rect(intro_panel, Color("10264a"))
 		draw_rect(intro_panel, Color("ffd34d"), false, 2.0)
 		_center_text("操作說明", intro_panel.position.y + 40.0, 25, Color("ffd34d"))
-		_center_text("方向鍵／WASD：全方向移動", intro_panel.position.y + 82.0, 16, Color("e5fbff"))
-		_center_text("空白鍵：射擊　B：釋放 B 值", intro_panel.position.y + 111.0, 16, Color("e5fbff"))
+		_center_text("W A S D：全方向移動", intro_panel.position.y + 82.0, 16, Color("fff0da"))
+		_center_text("空白鍵：射擊　B：釋放 B 值", intro_panel.position.y + 111.0, 16, Color("fff0da"))
 		_center_text("閃避敵方攻擊並打倒 GLITCH！", intro_panel.position.y + 144.0, 15, Color("b9cbd8"))
 		_center_text("♥ 心心：小兵 10% 掉落；滿血時永久 +1 生命上限", intro_panel.position.y + 169.0, 13, Color("ff9ab4"))
 		_center_text("%.1f 秒後開始　・　按 Enter 立即開始" % intro_time, intro_panel.end.y - 17.0, 13, Color("ffd34d"))

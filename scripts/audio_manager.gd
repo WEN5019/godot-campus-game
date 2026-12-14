@@ -20,6 +20,8 @@ var sound_levels := {
 	"click": -11.0,
 	"select": -13.0
 }
+var music_gain := 1.0
+var sfx_gain := 1.0
 
 
 func _ready() -> void:
@@ -32,6 +34,8 @@ func _ready() -> void:
 	music_player.bus = "Master"
 	music_player.volume_db = -19.0
 	add_child(music_player)
+	music_gain = float(GameSettings.music_volume) / 100.0
+	sfx_gain = float(GameSettings.sfx_volume) / 100.0
 	for kind in ["shoot", "hit", "destroy", "hurt", "boss_clear", "burst", "b_denied", "powerup", "heal", "click", "select"]:
 		sounds[kind] = _make_tone(kind)
 
@@ -46,8 +50,18 @@ func play_bgm(track: String) -> void:
 	current_music = track
 	music_player.stop()
 	music_player.stream = music_streams[track]
-	music_player.volume_db = -21.0 if track == "menu" else -19.0
+	music_player.volume_db = _music_base_db(track) + _gain_db(music_gain)
 	music_player.play()
+
+
+func set_music_volume(gain: float) -> void:
+	music_gain = clampf(gain, 0.0, 1.0)
+	if music_player != null and not current_music.is_empty():
+		music_player.volume_db = _music_base_db(current_music) + _gain_db(music_gain)
+
+
+func set_sfx_volume(gain: float) -> void:
+	sfx_gain = clampf(gain, 0.0, 1.0)
 
 
 func play_sfx(kind: String) -> void:
@@ -62,8 +76,16 @@ func play_sfx(kind: String) -> void:
 		player = players[0]
 		player.stop()
 	player.stream = sounds[kind]
-	player.volume_db = float(sound_levels.get(kind, -10.0))
+	player.volume_db = float(sound_levels.get(kind, -10.0)) + _gain_db(sfx_gain)
 	player.play()
+
+
+func _music_base_db(track: String) -> float:
+	return -21.0 if track == "menu" else -19.0
+
+
+func _gain_db(gain: float) -> float:
+	return -80.0 if gain <= 0.0001 else linear_to_db(gain)
 
 
 func _make_tone(kind: String) -> AudioStreamWAV:

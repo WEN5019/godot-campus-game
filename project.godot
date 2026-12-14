@@ -12,6 +12,7 @@ config/description="資通四勤 121271008 林文皓 的縱向捲軸射擊遊戲
 
 [autoload]
 
+GameSettings="*res://scripts/game_settings.gd"
 AudioManager="*res://scripts/audio_manager.gd"
 
 [display]

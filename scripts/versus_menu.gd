@@ -106,13 +106,18 @@ func _draw_text(text: String, y: float, font_size: int, color: Color) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("071426"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("100d22"))
+	var strips := [Color("17102f"), Color("1b1537"), Color("11182f"), Color("0b1428")]
+	for band in range(strips.size()):
+		var band_height := size.y / float(strips.size())
+		draw_rect(Rect2(0.0, float(band) * band_height, size.x, band_height + 1.0), strips[band])
+	draw_circle(Vector2(size.x * 0.83, size.y * 0.24), size.y * 0.13, Color(0.9, 0.73, 0.68, 0.11))
 	for i in range(44):
 		var x := fmod(float(i * 83 + 17), size.x)
 		var y := fmod(float(i * 149 + 29), size.y)
-		draw_circle(Vector2(x, y), 1.2, Color("3d70a6"))
-	_draw_text("雙人分屏對戰", size.y * 0.20, 34, Color("e5fbff"))
-	_draw_text("選擇離線同機或網路房間", size.y * 0.25, 15, Color("ffd34d"))
+		draw_circle(Vector2(x, y), 1.2, Color("8997cd"))
+	_draw_text("雙人分屏對戰", size.y * 0.20, 34, Color("fff0da"))
+	_draw_text("選擇離線同機或網路房間", size.y * 0.25, 15, Color("f0c36d"))
 	var font := get_theme_default_font()
 	if page == "branch":
 		var titles := ["離線同機", "網路對戰", "返回首頁"]
@@ -120,23 +125,23 @@ func _draw() -> void:
 		for i in range(titles.size()):
 			var rect := _branch_rect(i)
 			var chosen := i == selected_index
-			draw_rect(rect, Color("12314a") if chosen else Color("0c2035"))
-			draw_rect(rect, Color("ffd34d") if chosen else Color("35547f"), false, 2.0 if chosen else 1.0)
+			draw_rect(rect, Color("402039") if chosen else Color("171a32"))
+			draw_rect(rect, Color("f0c36d") if chosen else Color("625276"), false, 2.0 if chosen else 1.0)
 			if font != null:
 				draw_string(font, Vector2(rect.position.x + 20.0, rect.position.y + 34.0), titles[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("e8fbff"))
 				draw_string(font, Vector2(rect.position.x + 20.0, rect.position.y + 62.0), details[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("a8bfd7"))
 	else:
 		var host_rect := _network_rect(0)
-		draw_rect(host_rect, Color("12314a") if selected_index == 0 else Color("0c2035"))
-		draw_rect(host_rect, Color("ffd34d") if selected_index == 0 else Color("35547f"), false, 2.0 if selected_index == 0 else 1.0)
+		draw_rect(host_rect, Color("402039") if selected_index == 0 else Color("171a32"))
+		draw_rect(host_rect, Color("f0c36d") if selected_index == 0 else Color("625276"), false, 2.0 if selected_index == 0 else 1.0)
 		_draw_text("建立新房間", host_rect.position.y + 29.0, 18, Color("e8fbff"))
 		_draw_text("建立後會顯示 6 位房號，分享給另一位玩家", host_rect.position.y + 52.0, 12, Color("a8bfd7"))
 		var field_rect := _network_rect(1)
-		draw_rect(field_rect, Color("10264a"))
-		draw_rect(field_rect, Color("ffd34d") if selected_index == 1 else Color("41699c"), false, 1.5)
+		draw_rect(field_rect, Color("211a36"))
+		draw_rect(field_rect, Color("f0c36d") if selected_index == 1 else Color("756487"), false, 1.5)
 		var join_rect := _network_rect(2)
-		draw_rect(join_rect, Color("2878e6") if selected_index == 2 else Color("10264a"))
-		draw_rect(join_rect, Color("ffd34d") if selected_index == 2 else Color("41699c"), false, 1.5)
+		draw_rect(join_rect, Color("9a3657") if selected_index == 2 else Color("211a36"))
+		draw_rect(join_rect, Color("f0c36d") if selected_index == 2 else Color("756487"), false, 1.5)
 		_draw_text("加入房間", join_rect.position.y + 39.0, 18, Color("fff6dc"))
 		var back := _network_rect(3)
 		draw_rect(back, Color("10264a") if selected_index == 3 else Color("0c2035"))
