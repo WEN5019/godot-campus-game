@@ -55,15 +55,15 @@ func _draw_center(text: String, y: float, font_size: int, color: Color) -> void:
 
 
 func _draw_background() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("100d22"))
-	var band_colors := [Color("17102f"), Color("1c1338"), Color("11182f"), Color("0b1428")]
+	draw_rect(Rect2(Vector2.ZERO, size), Color("071326"))
+	var band_colors := [Color("0a1c34"), Color("0f2540"), Color("0b1931"), Color("061326")]
 	for i in range(4):
 		var band_height := size.y / 4.0
 		draw_rect(Rect2(0.0, float(i) * band_height, size.x, band_height + 1.0), band_colors[i])
 	var moon := Vector2(size.x * 0.79, size.y * 0.25)
 	draw_circle(moon, size.y * 0.14, Color(0.92, 0.79, 0.72, 0.10))
 	draw_circle(moon, size.y * 0.115, Color("ead8c5"))
-	draw_circle(moon + Vector2(size.y * 0.055, -size.y * 0.035), size.y * 0.105, Color("1b1435"))
+	draw_circle(moon + Vector2(size.y * 0.055, -size.y * 0.035), size.y * 0.105, Color("102644"))
 	for i in range(54):
 		var x := fmod(float(i * 97 + 29), size.x)
 		var y := fmod(float(i * 157 + 43) + star_phase * (13.0 + float(i % 5) * 5.0), size.y)
@@ -73,11 +73,11 @@ func _draw_background() -> void:
 	# Original torii and paper-lantern silhouettes set a nostalgic shrine-stage mood.
 	var base_y := size.y * 0.81
 	var gate_x := size.x * 0.5
-	draw_rect(Rect2(gate_x - size.x * 0.31, base_y, size.x * 0.62, size.y * 0.045), Color("230f29"))
-	draw_rect(Rect2(gate_x - size.x * 0.27, base_y - size.y * 0.18, size.x * 0.035, size.y * 0.22), Color("491b35"))
-	draw_rect(Rect2(gate_x + size.x * 0.235, base_y - size.y * 0.18, size.x * 0.035, size.y * 0.22), Color("491b35"))
-	draw_rect(Rect2(gate_x - size.x * 0.35, base_y - size.y * 0.195, size.x * 0.70, size.y * 0.027), Color("9d3b4e"))
-	draw_rect(Rect2(gate_x - size.x * 0.31, base_y - size.y * 0.22, size.x * 0.62, size.y * 0.028), Color("e2ad62"))
+	draw_rect(Rect2(gate_x - size.x * 0.31, base_y, size.x * 0.62, size.y * 0.045), Color("08172b"))
+	draw_rect(Rect2(gate_x - size.x * 0.27, base_y - size.y * 0.18, size.x * 0.035, size.y * 0.22), Color("173d65"))
+	draw_rect(Rect2(gate_x + size.x * 0.235, base_y - size.y * 0.18, size.x * 0.035, size.y * 0.22), Color("173d65"))
+	draw_rect(Rect2(gate_x - size.x * 0.35, base_y - size.y * 0.195, size.x * 0.70, size.y * 0.027), Color("276493"))
+	draw_rect(Rect2(gate_x - size.x * 0.31, base_y - size.y * 0.22, size.x * 0.62, size.y * 0.028), Color("ffd65a"))
 	for i in range(14):
 		var x := fmod(float(i * 113 + 57), size.x)
 		var y := fmod(float(i * 71 + 119) + star_phase * 10.0, size.y)
@@ -86,18 +86,22 @@ func _draw_background() -> void:
 
 
 func _draw_header() -> void:
-	var panel := Rect2(size.x * 0.08, size.y * 0.055, size.x * 0.84, size.y * 0.22)
+	var title_page := page == "title"
+	var panel_height := size.y * (0.22 if title_page else 0.19)
+	var title_y := size.y * (0.165 if title_page else 0.12)
+	var subtitle_y := size.y * (0.22 if title_page else 0.17)
+	var panel := Rect2(size.x * 0.08, size.y * 0.055, size.x * 0.84, panel_height)
 	draw_rect(panel, Color(0.035, 0.055, 0.12, 0.82))
 	draw_rect(panel, Color("b38762"), false, 1.0)
 	draw_line(Vector2(panel.position.x + 14.0, panel.end.y - 8.0), Vector2(panel.end.x - 14.0, panel.end.y - 8.0), Color("e8c983"), 1.0)
-	_draw_center("除錯小英雄", size.y * 0.165, 42, Color("fff0da"))
-	_draw_center("STG　・　月影のデバッグ", size.y * 0.22, 14, Color("f0c36d"))
+	_draw_center("除錯小英雄", title_y, 42, Color("fff0da"))
+	_draw_center("STG　・　月影のデバッグ", subtitle_y, 14, Color("f0c36d"))
 
 
 func _draw_option_card(rect: Rect2, title: String, detail: String, chosen: bool) -> void:
-	var fill := Color("402039") if chosen else Color("171a32")
+	var fill := Color("17436a") if chosen else Color("0c1e37")
 	draw_rect(rect, fill)
-	draw_rect(rect, Color("f0c36d") if chosen else Color("625276"), false, 2.0 if chosen else 1.0)
+	draw_rect(rect, Color("f0c36d") if chosen else Color("345577"), false, 2.0 if chosen else 1.0)
 	var font := get_theme_default_font()
 	if font == null:
 		return

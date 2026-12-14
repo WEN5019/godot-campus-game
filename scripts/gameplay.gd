@@ -739,10 +739,10 @@ func _draw_buff_icon(center: Vector2, kind: String) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("100d22"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("071326"))
 	# Twilight gradients, drifting sakura and shrine silhouettes give the danmaku
 	# field a hand-crafted, late-90s Japanese arcade mood without external art.
-	var bands := [Color("17102f"), Color("1b1537"), Color("11182f"), Color("0b1428")]
+	var bands := [Color("0a1c34"), Color("0f2540"), Color("0b1931"), Color("061326")]
 	for band in range(bands.size()):
 		var band_height := size.y / float(bands.size())
 		draw_rect(Rect2(0.0, float(band) * band_height, size.x, band_height + 1.0), bands[band])
@@ -750,9 +750,9 @@ func _draw() -> void:
 	draw_circle(moon, 61.0, Color(0.9, 0.71, 0.67, 0.09))
 	draw_circle(moon, 46.0, Color(0.88, 0.75, 0.72, 0.12))
 	var gate_y := size.y * 0.62
-	draw_rect(Rect2(size.x * 0.68, gate_y, size.x * 0.025, size.y * 0.21), Color(0.58, 0.21, 0.35, 0.15))
-	draw_rect(Rect2(size.x * 0.91, gate_y, size.x * 0.025, size.y * 0.21), Color(0.58, 0.21, 0.35, 0.15))
-	draw_rect(Rect2(size.x * 0.65, gate_y, size.x * 0.31, 5.0), Color(0.85, 0.43, 0.47, 0.25))
+	draw_rect(Rect2(size.x * 0.68, gate_y, size.x * 0.025, size.y * 0.21), Color(0.08, 0.30, 0.52, 0.28))
+	draw_rect(Rect2(size.x * 0.91, gate_y, size.x * 0.025, size.y * 0.21), Color(0.08, 0.30, 0.52, 0.28))
+	draw_rect(Rect2(size.x * 0.65, gate_y, size.x * 0.31, 5.0), Color(0.1, 0.45, 0.78, 0.34))
 	draw_rect(Rect2(size.x * 0.67, gate_y - 8.0, size.x * 0.27, 4.0), Color(0.92, 0.73, 0.43, 0.32))
 	# Repeating downward star trails make the ship feel like it is rushing forward.
 	for i in range(68):
@@ -769,10 +769,10 @@ func _draw() -> void:
 		var petal_shape := PackedVector2Array([petal + Vector2(0, -4), petal + Vector2(3, 0), petal + Vector2(0, 4), petal + Vector2(-3, 0)])
 		draw_colored_polygon(petal_shape, Color(0.96, 0.46, 0.64, 0.63))
 	for y in range(145, int(size.y), 110):
-		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.58, 0.32, 0.59, 0.19), 1.0)
+		draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color(0.92, 0.74, 0.35, 0.14), 1.0)
 
-	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("1a142f"))
-	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("a17b6b"), false, 1.0)
+	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("0b1b32"))
+	draw_rect(Rect2(12, 12, size.x - 24, 108), Color("d5ae58"), false, 1.0)
 	var font := get_theme_default_font()
 	var minutes := int(floor(elapsed / 60.0))
 	var seconds := int(elapsed) % 60
@@ -839,7 +839,7 @@ func _draw() -> void:
 		var half_height := 21.0 if is_elite else 15.0
 		var color := Color("f0c36d") if is_elite else (Color("bb75df") if int(enemy["kind"]) == 0 else (Color("ef785f") if int(enemy["kind"]) == 1 else Color("db648d")))
 		var shell := PackedVector2Array([enemy_pos + Vector2(0, -half_height), enemy_pos + Vector2(half_width, -3), enemy_pos + Vector2(half_width * 0.64, half_height), enemy_pos + Vector2(0, half_height * 0.66), enemy_pos + Vector2(-half_width * 0.64, half_height), enemy_pos + Vector2(-half_width, -3)])
-		draw_colored_polygon(shell, Color("22192e"))
+		draw_colored_polygon(shell, Color("122d4c"))
 		draw_polyline(PackedVector2Array([shell[0], shell[1], shell[2], shell[3], shell[4], shell[5], shell[0]]), color, 2.5 if is_elite else 1.8, true)
 		draw_line(enemy_pos + Vector2(-half_width * 0.52, -4), enemy_pos + Vector2(half_width * 0.52, -4), color, 2.0)
 		draw_circle(enemy_pos + Vector2(-7, 5), 3.0 if is_elite else 2.5, Color("ffe6c2"))
@@ -847,7 +847,7 @@ func _draw() -> void:
 		if is_elite or int(enemy["hp"]) < int(enemy.get("max_hp", 2)):
 			var bar_width := 43.0 if is_elite else 28.0
 			var bar_x := enemy_pos.x - bar_width * 0.5
-			draw_rect(Rect2(bar_x, enemy_pos.y - half_height - 8.0, bar_width, 4.0), Color("402c32"))
+			draw_rect(Rect2(bar_x, enemy_pos.y - half_height - 8.0, bar_width, 4.0), Color("64501c"))
 			var hp_ratio := float(enemy["hp"]) / maxf(1.0, float(enemy.get("max_hp", 2)))
 			draw_rect(Rect2(bar_x, enemy_pos.y - half_height - 8.0, bar_width * hp_ratio, 4.0), color)
 		if is_elite and font != null:
@@ -855,9 +855,9 @@ func _draw() -> void:
 
 	if boss_active:
 		var boss_pos := Vector2(float(boss["x"]), float(boss["y"]))
-		draw_colored_polygon(PackedVector2Array([boss_pos + Vector2(0, -49), boss_pos + Vector2(58, -16), boss_pos + Vector2(46, 38), boss_pos + Vector2(0, 51), boss_pos + Vector2(-46, 38), boss_pos + Vector2(-58, -16)]), Color("30172f"))
+		draw_colored_polygon(PackedVector2Array([boss_pos + Vector2(0, -49), boss_pos + Vector2(58, -16), boss_pos + Vector2(46, 38), boss_pos + Vector2(0, 51), boss_pos + Vector2(-46, 38), boss_pos + Vector2(-58, -16)]), Color("163e61"))
 		draw_arc(boss_pos, 56.0, PI * 0.11, PI * 0.89, 28, Color("f0c36d"), 2.5)
-		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("432048"))
+		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("12304f"))
 		draw_rect(Rect2(boss_pos.x - 48, boss_pos.y - 18, 96, 12), Color("4b9cff"))
 		draw_circle(boss_pos + Vector2(-28, 12), 6, Color("ffd34d"))
 		draw_circle(boss_pos + Vector2(28, 12), 6, Color("ffd34d"))

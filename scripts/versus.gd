@@ -734,8 +734,8 @@ func _draw_player(index: int, player: Dictionary) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("100d22"))
-	var backdrops := [Color("17102f"), Color("1b1537"), Color("11182f"), Color("0b1428")]
+	draw_rect(Rect2(Vector2.ZERO, size), Color("071326"))
+	var backdrops := [Color("0a1c34"), Color("0f2540"), Color("0b1931"), Color("061326")]
 	for band in range(backdrops.size()):
 		var band_height := size.y / float(backdrops.size())
 		draw_rect(Rect2(0.0, float(band) * band_height, size.x, band_height + 1.0), backdrops[band])
@@ -753,7 +753,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(split_x, size.y)), Color(0.24, 0.12, 0.29, 0.16))
 	draw_rect(Rect2(Vector2(split_x, 0.0), Vector2(split_x, size.y)), Color(0.29, 0.18, 0.10, 0.12))
 	draw_line(Vector2(split_x, 118.0), Vector2(split_x, size.y - 12.0), Color("d8a85e"), 2.0)
-	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("1a142f"))
+	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("0b1b32"))
 	draw_rect(Rect2(12.0, 12.0, size.x - 24.0, 91.0), Color("9b786c"), false, 1.0)
 	var font := get_theme_default_font()
 	if font != null:
