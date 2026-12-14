@@ -59,7 +59,8 @@ func _process(delta: float) -> void:
 			_poll_online_setup()
 		if not network_connected:
 			network_loading_time += delta
-			if network_loading_time > 30.0 and not network_status.begins_with("連線失敗"):
+			var host_is_waiting := network_role == "host" and network_status.begins_with("房間已建立")
+			if network_loading_time > 30.0 and not host_is_waiting and not network_status.begins_with("連線失敗"):
 				network_status = "連線逾時，請檢查網路或房號後重試。"
 			queue_redraw()
 			return
@@ -623,6 +624,13 @@ func _finish_versus() -> void:
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	# A pending network connection keeps the intro overlay active, so handle
+	# Escape first to let the player cancel while waiting for a peer.
+	if event.keycode == KEY_ESCAPE and network_mode and not network_connected:
+		_close_peer()
+		back_to_lobby.emit()
+		get_viewport().set_input_as_handled()
+		return
 	if intro_time > 0.0 and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		intro_time = 0.0
 		AudioManager.play_sfx("click")
@@ -632,11 +640,6 @@ func _input(event: InputEvent) -> void:
 	if intro_time > 0.0:
 		return
 	if event.keycode == KEY_ESCAPE:
-		if network_mode and not network_connected:
-			_close_peer()
-			back_to_lobby.emit()
-			get_viewport().set_input_as_handled()
-			return
 		if paused:
 			paused = false
 			AudioManager.play_sfx("click")

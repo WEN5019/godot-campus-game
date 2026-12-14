@@ -328,7 +328,10 @@ func _update_player(delta: float) -> void:
 		player_x += movement.x
 		player_y += movement.y
 	player_x = clampf(player_x, 32.0, size.x - 32.0)
-	player_y = clampf(player_y, 132.0, size.y - 34.0)
+	# Keep the ship below the HUD and the boss health label while allowing
+	# vertical dodging throughout the rest of the play field.
+	var top_play_y := 195.0 if boss_active else 160.0
+	player_y = clampf(player_y, top_play_y, size.y - 34.0)
 
 	var firing := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
 	if firing and shot_cooldown <= 0.0:
